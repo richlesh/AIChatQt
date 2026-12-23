@@ -76,14 +76,14 @@ jobs:
       - name: Build and test (macOS)
         if: runner.os == 'macOS'
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DAICHATQT_BUILD_PROOF=OFF \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -g" -DAICHATQT_BUILD_PROOF=OFF \
             -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
           cmake --build build
           ctest --test-dir build --output-on-failure
       - name: Backtrace of a crashing UI test (macOS)
         if: failure() && runner.os == 'macOS'
         run: |
-          lldb --batch -o run -o "bt 30" -k "bt 30" -k quit -- build/ui/test_webengine_smoke || true
+          lldb --batch -o run -o "bt 8" -o "frame select 0" -o "disassemble -p -c 12" -k "bt 8" -k "frame select 1" -k "source list -c 12" -k quit -- build/ui/test_webengine_smoke || true
 
   windows-x64:
     name: Windows x64
