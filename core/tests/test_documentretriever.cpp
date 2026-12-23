@@ -140,7 +140,12 @@ class DocumentRetrieverTest : public QObject {
     }
 
 private slots:
-    void initTestCase() { ConfigPaths::setHomeOverride(home.path()); }
+    void initTestCase() {
+        ConfigPaths::setHomeOverride(home.path());
+        // A generic.yml without an Embedding section (the built-in template has one).
+        QVERIFY(ConfigPaths::writeString(ConfigPaths::file("generic.yml"),
+                                         "Prompt:\n  URI: http://127.0.0.1:9/chat\n  Method: POST\n"));
+    }
 
     void keywordRetrievalMatchesJava() {
         DocumentRetriever r(freshCacheDir(), {"/docs/doc-index.txt"}, 4, DocumentRetriever::directoryLoader(ragData()));

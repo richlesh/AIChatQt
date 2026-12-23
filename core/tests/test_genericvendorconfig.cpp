@@ -4,6 +4,8 @@
 #include "aichat/LLMClient.h"
 
 #include <QFile>
+#include <QFileInfo>
+#include <QSslConfiguration>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -185,6 +187,22 @@ private slots:
         QVERIFY(!GenericVendorConfig::applyTrustStore());
         useYaml("Prompt:\n  URI: http://x\n");
         QVERIFY(!GenericVendorConfig::applyTrustStore());
+    }
+
+    void applyTrustStoreInstallsJavaKeystore() {
+        // Integration with TrustStore: a real keytool JKS replaces the default CA set.
+        const QString jks = QFileInfo(QStringLiteral(__FILE__)).absolutePath() + "/data/truststore/trust.jks";
+        QVERIFY(QFile::exists(jks));
+        const QSslConfiguration saved = QSslConfiguration::defaultConfiguration();
+        useYaml("TrustStore:\n  Path: " + jks + "\n  Password: changeit\n  Type: JKS\n");
+        QVERIFY(GenericVendorConfig::applyTrustStore());
+        const auto cas = QSslConfiguration::defaultConfiguration().caCertificates();
+        QVERIFY(!cas.isEmpty());
+        bool hasTestCa = false;
+        for (const auto &c : cas)
+            hasTestCa = hasTestCa || c.subjectInfo(QSslCertificate::CommonName).contains("AIChat Test CA");
+        QVERIFY(hasTestCa);
+        QSslConfiguration::setDefaultConfiguration(saved);
     }
 
     void guidResets() {

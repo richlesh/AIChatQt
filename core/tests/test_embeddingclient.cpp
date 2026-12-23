@@ -48,7 +48,26 @@ class EmbeddingClientTest : public QObject {
     QTemporaryDir home;
     std::shared_ptr<FakeHttp> fake;
 private slots:
-    void initTestCase() { ConfigPaths::setHomeOverride(home.path()); }
+    void initTestCase() {
+        ConfigPaths::setHomeOverride(home.path());
+        // A generic.yml without an Embedding section (the built-in template has one).
+        QVERIFY(ConfigPaths::writeString(ConfigPaths::file("generic.yml"),
+                                         "Prompt:\n  URI: http://127.0.0.1:9/chat\n  Method: POST\n"));
+    }
+
+    void genericDefaultTemplateHasEmbeddings() {
+        // Java: with no generic.yml the built-in template applies, and it has an Embedding section.
+        const QString path = ConfigPaths::file("generic.yml");
+        QFile::rename(path, path + ".bak");
+        QVERIFY(EmbeddingClient::supportsEmbeddings("Generic"));
+        Preferences p;
+        p.llmVendor = "Generic";
+        auto c = EmbeddingClient::fromPreferences(p, fake);
+        QVERIFY(c);
+        QCOMPARE(c->baseUrl(), QString("https://api.openai.com/v1"));
+        QCOMPARE(c->model(), QString("text-embedding-3-small"));
+        QFile::rename(path + ".bak", path);
+    }
     void init() { fake = std::make_shared<FakeHttp>(); }
 
     void defaultModelsAndSupport() {
