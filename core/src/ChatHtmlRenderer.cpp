@@ -1,13 +1,14 @@
 // (c) 2026 Glowing Cat Software
 // STUB: replaced by the Stage 3 implementation. Renders escaped text only.
 #include "aichat/ChatHtmlRenderer.h"
+#include "ChatHtmlInternal.h"
 
 namespace aichat {
 
 ChatHtmlRenderer::ChatHtmlRenderer() = default;
 
 QString ChatHtmlRenderer::renderMarkdown(const QString &markdown) const {
-    return "<p>" + escapeHtml(markdown) + "</p>";
+    return chathtml::renderMarkdownToHtml(markdown);
 }
 
 QString ChatHtmlRenderer::shellKey(const ChatStyle &s) {
