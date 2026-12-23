@@ -101,8 +101,8 @@ int main(int argc, char **argv) {
     MainWindow w;
     w.show();
 
+    QTextStream out(stdout);
     if (selftest) {
-        QTextStream out(stdout);
         AIChatPanel *panel = w.panel();
         QTimer::singleShot(60000, &app, [&]() {
             out << "selftest: timeout waiting for the chat page\n";
