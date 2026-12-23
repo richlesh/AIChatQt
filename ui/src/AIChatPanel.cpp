@@ -39,6 +39,8 @@
 #include <QWebEngineScriptCollection>
 #include <QWebEngineSettings>
 #include <QWebEngineView>
+#include <QJsonArray>
+#include <QJsonDocument>
 
 static void initUiResources() { Q_INIT_RESOURCE(aichat_ui); }
 
@@ -166,10 +168,10 @@ AIChatPanel::AIChatPanel(const Builder &b, QWidget *parent) : QWidget(parent), d
         d->page->setWebChannel(d->channel);
 
         QString shim = readResource(QStringLiteral(":/aichat/ui/bridge_shim.js"));
-        QString names = QStringLiteral("[");
-        const QStringList list = ChatBridge::methodNames();
-        for (int i = 0; i < list.size(); ++i) names += (i ? QStringLiteral(",\"") : QStringLiteral("\"")) + list.at(i) + QLatin1Char('"');
-        names += QLatin1Char(']');
+        // JSON array of the bridge method names. (A ternary of two QStringLiteral temporaries
+        // inside a QStringBuilder expression here crashed in -O3 builds against Qt 6.12.)
+        const QString names = QString::fromUtf8(
+            QJsonDocument(QJsonArray::fromStringList(ChatBridge::methodNames())).toJson(QJsonDocument::Compact));
         shim.replace(QStringLiteral("__AICHAT_BRIDGE_METHODS__"), names);
         QWebEngineScript script;
         script.setName(QStringLiteral("aichat-bridge"));

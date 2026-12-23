@@ -76,7 +76,7 @@ jobs:
       - name: Build and test (macOS)
         if: runner.os == 'macOS'
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -g" -DAICHATQT_BUILD_PROOF=OFF \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAICHATQT_BUILD_PROOF=OFF \
             -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
           cmake --build build
           ctest --test-dir build --output-on-failure
