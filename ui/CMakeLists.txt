@@ -1,0 +1,31 @@
+# aichat-ui: Qt Widgets + WebEngine chat panel on top of aichat-core, and aichat-app (test host).
+find_package(Qt6 REQUIRED COMPONENTS Widgets WebEngineWidgets WebChannel)
+
+file(GLOB AICHAT_UI_SOURCES CONFIGURE_DEPENDS src/*.cpp)
+file(GLOB AICHAT_UI_HEADERS CONFIGURE_DEPENDS include/aichat/ui/*.h)
+file(GLOB AICHAT_UI_QRC CONFIGURE_DEPENDS resources/*.qrc)
+
+add_library(aichat-ui STATIC ${AICHAT_UI_SOURCES} ${AICHAT_UI_HEADERS} ${AICHAT_UI_QRC})
+target_include_directories(aichat-ui PUBLIC include)
+target_link_libraries(aichat-ui PUBLIC aichat-core Qt6::Widgets Qt6::WebEngineWidgets Qt6::WebChannel)
+if(MSVC)
+  target_compile_options(aichat-ui PRIVATE /W4 /permissive-)
+else()
+  target_compile_options(aichat-ui PRIVATE -Wall -Wextra)
+endif()
+
+add_executable(aichat-app app/main.cpp)
+target_link_libraries(aichat-app PRIVATE aichat-ui)
+set_target_properties(aichat-app PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
+
+if(AICHATQT_BUILD_TESTS)
+  find_package(Qt6 REQUIRED COMPONENTS Test)
+  file(GLOB AICHAT_UI_TEST_SOURCES CONFIGURE_DEPENDS tests/test_*.cpp)
+  foreach(src ${AICHAT_UI_TEST_SOURCES})
+    get_filename_component(name ${src} NAME_WE)
+    add_executable(${name} ${src})
+    target_link_libraries(${name} PRIVATE aichat-ui Qt6::Test)
+    add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 120)
+  endforeach()
+endif()

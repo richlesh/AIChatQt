@@ -1,0 +1,19 @@
+<RCC>
+  <qresource prefix="/aichat">
+    <file>web/AI.png</file>
+    <file>web/ai_chat.css</file>
+    <file>web/ai_chat_dark.css</file>
+    <file>web/highlight.min.js</file>
+    <file>web/hljs-codegen.js</file>
+    <file>web/hljs-cpusim64.js</file>
+    <file>web/hljs-github-dark.min.css</file>
+    <file>web/hljs-github.min.css</file>
+    <file>web/hljs-glowingcat-dark.css</file>
+    <file>web/hljs-glowingcat.css</file>
+    <file>web/human.png</file>
+    <file>web/lightbox.css</file>
+    <file>web/lightbox.js</file>
+    <file>web/mermaid.min.js</file>
+    <file>web/tex-svg.js</file>
+  </qresource>
+</RCC>

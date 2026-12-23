@@ -8,12 +8,17 @@ set(CMAKE_AUTORCC ON)
 
 option(AICHATQT_BUILD_PROOF "Build the Stage 0 WebEngine proof (needs QtWebEngine)" ON)
 option(AICHATQT_BUILD_TESTS "Build the core tests" ON)
+option(AICHATQT_BUILD_UI "Build aichat-ui and aichat-app (needs QtWebEngine)" ON)
 
 enable_testing()
 add_subdirectory(core)
 
 add_executable(aichat-cli cli/main.cpp)
 target_link_libraries(aichat-cli PRIVATE aichat-core)
+
+if(AICHATQT_BUILD_UI AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/ui/CMakeLists.txt)
+  add_subdirectory(ui)
+endif()
 
 if(AICHATQT_BUILD_PROOF)
   find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network WebChannel WebEngineWidgets)
