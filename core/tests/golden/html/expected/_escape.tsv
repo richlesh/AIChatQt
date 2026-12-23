@@ -1,0 +1,4 @@
+a &amp; b &lt; c &gt; d &quot;q&quot; 'x'<br>line2	'a & b < c > d "q" \'x\'\nline2'
+it's a \ test<br>new	'it\'s a \\ test\nnew'
+plain	'plain'
+	''
