@@ -80,6 +80,10 @@ jobs:
             -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
           cmake --build build
           ctest --test-dir build --output-on-failure
+      - name: Backtrace of a crashing UI test (macOS)
+        if: failure() && runner.os == 'macOS'
+        run: |
+          lldb --batch -o run -o "bt 30" -k "bt 30" -k quit -- build/ui/test_webengine_smoke || true
 
   windows-x64:
     name: Windows x64
