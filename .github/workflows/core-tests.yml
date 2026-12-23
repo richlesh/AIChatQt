@@ -42,6 +42,45 @@ jobs:
           cmake --build build
           ctest --test-dir build --output-on-failure
 
+  ui:
+    name: UI ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x64 (Qt 6.4)
+            runner: ubuntu-24.04
+          - name: macOS arm64
+            runner: macos-15
+    env:
+      QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox   # CI runners lack the Chromium sandbox setup
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Qt (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ xvfb \
+            qt6-base-dev qt6-webengine-dev qt6-webengine-dev-tools qt6-webchannel-dev \
+            libgl1-mesa-dev libnss3 libxkbcommon-x11-0 libxcb-cursor0
+      - name: Install Qt (macOS)
+        if: runner.os == 'macOS'
+        run: brew install qt cmake ninja
+      - name: Build and test (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAICHATQT_BUILD_PROOF=OFF
+          cmake --build build
+          xvfb-run -a ctest --test-dir build --output-on-failure
+      - name: Build and test (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAICHATQT_BUILD_PROOF=OFF \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
   windows-x64:
     name: Windows x64
     runs-on: windows-2022
