@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/aichat/ui">
+    <file>bridge_shim.js</file>
+  </qresource>
+</RCC>
