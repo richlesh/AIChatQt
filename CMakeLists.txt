@@ -12,6 +12,9 @@ option(AICHATQT_BUILD_TESTS "Build the core tests" ON)
 enable_testing()
 add_subdirectory(core)
 
+add_executable(aichat-cli cli/main.cpp)
+target_link_libraries(aichat-cli PRIVATE aichat-core)
+
 if(AICHATQT_BUILD_PROOF)
   find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network WebChannel WebEngineWidgets)
   # Stage 0: proves QtWebEngine + QWebChannel + the chat's JS assets on each target.

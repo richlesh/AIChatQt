@@ -1,0 +1,5 @@
+# Keep LF everywhere so byte-exact fixtures (Gson-format JSON, golden diffs) match on Windows.
+* text=auto eol=lf
+*.png binary
+*.icns binary
+*.ico binary

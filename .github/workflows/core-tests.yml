@@ -1,0 +1,62 @@
+name: Core tests
+
+# Builds aichat-core and runs its tests (no WebEngine) on every target, including Ubuntu's
+# Qt 6.4 (the oldest Qt we support) and MSVC.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'stage*']
+  pull_request:
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.arch }} (Qt 6.4)
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ qt6-base-dev
+      - run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAICHATQT_BUILD_PROOF=OFF
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+  macos:
+    name: macOS arm64
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install qt cmake ninja
+      - run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAICHATQT_BUILD_PROOF=OFF \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+  windows-x64:
+    name: Windows x64
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          cache: true
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64
+      - shell: pwsh
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAICHATQT_BUILD_PROOF=OFF -DCMAKE_PREFIX_PATH="$env:Qt6_DIR/.."
+          cmake --build build
+          ctest --test-dir build --output-on-failure
