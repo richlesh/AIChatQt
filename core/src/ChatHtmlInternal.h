@@ -3,6 +3,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 
 namespace aichat {
 namespace chathtml {
@@ -23,6 +24,12 @@ QString normalizeCmarkHtml(const QString &html);
 
 /// Java: AIChatPanel.rowHash: Integer.toHexString(String.hashCode()) + "-" + length.
 QString rowHash(const QString &rowHtml);
+
+/// The syncChat(...) call for already-built row HTML (Gson-compatible JSON, as AIChatPanel.buildSyncScript).
+QString syncScriptFromRows(const QStringList &rows, const QString &thinkingHtml, bool force);
+
+/// Java: AIChatPanel.loadCssResource, from qrc:/aichat/web.
+QString loadCssResource(bool dark);
 
 }  // namespace chathtml
 }  // namespace aichat
