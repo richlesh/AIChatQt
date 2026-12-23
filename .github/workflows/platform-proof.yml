@@ -36,7 +36,9 @@ jobs:
       - name: Selftest
         env:
           QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox   # CI containers lack user namespaces
-        run: xvfb-run -a ./build/webengine-proof --selftest | tee report.json
+        run: |
+          xvfb-run -a ./build/webengine-proof --selftest --report report.json
+          cat report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -58,7 +60,9 @@ jobs:
       - name: Selftest
         env:
           QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox
-        run: ./build/webengine-proof --selftest | tee report.json
+        run: |
+          ./build/webengine-proof --selftest --report report.json
+          cat report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -90,60 +94,42 @@ jobs:
           QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox
         run: |
           windeployqt build/webengine-proof.exe
-          ./build/webengine-proof.exe --selftest | Tee-Object report.json
+          ./build/webengine-proof.exe --selftest --report report.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: report-windows-x64
           path: report.json
-
-  windows-arm64-build:
-    name: Windows arm64 (cross-compiled build)
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v5
-      # UNVERIFIED: whether this kit offers qtwebengine. If the install step fails here,
-      # that is the Stage 0 answer for Windows arm64 (see PLAN.md D2).
-      - uses: jurplel/install-qt-action@v4
-        with:
-          version: '6.8.3'
-          arch: win64_msvc2022_arm64_cross_compiled
-          modules: 'qtwebengine qtwebchannel qtpositioning'
-          cache: true
-      - uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: amd64_arm64
-      - name: Build
-        shell: pwsh
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$env:Qt6_DIR/.."
-          cmake --build build
-      - name: Deploy (host windeployqt, arm64 qtpaths)
-        shell: pwsh
-        run: |
-          # UNVERIFIED: cross-deploy flags
-          windeployqt build/webengine-proof.exe --qtpaths "$env:QT_ROOT_DIR/bin/qtpaths.bat"
       - uses: actions/upload-artifact@v4
         with:
-          name: build-windows-arm64
+          name: build-windows-x64
           path: build
 
-  windows-arm64-run:
-    name: Windows arm64 (run selftest)
-    needs: windows-arm64-build
+  # Qt's prebuilt Windows arm64 kits (win64_msvc2022_arm64_cross_compiled, checked 6.8.3, 6.10.1,
+  # 6.11.1 with aqt) contain no qtwebengine, so a native arm64 WebEngine build is not available
+  # without building Qt from source. This job runs the x64 build under Windows 11 arm64's x64
+  # emulation to prove the fallback.
+  windows-arm64-emulated:
+    name: Windows arm64 (x64 build under emulation)
+    needs: windows-x64
     runs-on: windows-11-arm
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: build-windows-arm64
+          name: build-windows-x64
           path: build
       - name: Selftest
         shell: pwsh
         env:
           QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox
-        run: ./build/webengine-proof.exe --selftest | Tee-Object report.json
+        run: |
+          ./build/webengine-proof.exe --selftest --report report.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: report-windows-arm64
+          name: report-windows-arm64-emulated
           path: report.json

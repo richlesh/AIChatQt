@@ -12,11 +12,12 @@
 #include <QWebEngineView>
 #include <QSysInfo>
 #include <QTextStream>
+#include <QFile>
 
 class Bridge : public QObject {
     Q_OBJECT
 public:
-    explicit Bridge(bool selftest) : m_selftest(selftest) {}
+    Bridge(bool selftest, QString reportPath) : m_selftest(selftest), m_reportPath(std::move(reportPath)) {}
     Q_INVOKABLE QString echo(const QString &s) { return "echo:" + s; }
     Q_INVOKABLE void report(const QString &json) {
         QJsonObject o = QJsonDocument::fromJson(json.toUtf8()).object();
@@ -31,13 +32,20 @@ public:
         for (auto it = checks.begin(); it != checks.end(); ++it)
             ok = ok && it.value().toBool();
         o["ok"] = ok;
-        QTextStream(stdout) << QJsonDocument(o).toJson(QJsonDocument::Indented) << Qt::endl;
+        const QByteArray out = QJsonDocument(o).toJson(QJsonDocument::Indented);
+        if (!m_reportPath.isEmpty()) {
+            QFile f(m_reportPath);
+            if (f.open(QIODevice::WriteOnly)) f.write(out);
+        } else {
+            QTextStream(stdout) << out << Qt::endl;
+        }
         if (m_selftest) QCoreApplication::exit(ok ? 0 : 1);
     }
 signals:
     void fromCpp(const QString &msg);
 private:
     bool m_selftest;
+    QString m_reportPath;
 };
 
 int main(int argc, char **argv) {
@@ -46,7 +54,12 @@ int main(int argc, char **argv) {
     const bool selftest = app.arguments().contains("--selftest");
 
     QWebEngineView view;
-    Bridge bridge(selftest);
+    // --report <file> writes the JSON there (Qt/Chromium log noise goes to stdout otherwise).
+    QString reportPath;
+    const QStringList args = app.arguments();
+    const int ri = args.indexOf("--report");
+    if (ri >= 0 && ri + 1 < args.size()) reportPath = args.at(ri + 1);
+    Bridge bridge(selftest, reportPath);
     QWebChannel channel;
     channel.registerObject("bridge", &bridge);
     view.page()->setWebChannel(&channel);
