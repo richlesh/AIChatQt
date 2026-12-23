@@ -1,0 +1,7 @@
+# Test documentation index
+intro.md
+lib.html
+
+notes.txt
+  prog.asm  
+missing.txt

@@ -3,3 +3,7 @@
 *.png binary
 *.icns binary
 *.ico binary
+*.jks binary
+*.jceks binary
+*.p12 binary
+*.der binary

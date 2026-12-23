@@ -1,3 +1,4 @@
+#include "aichat/GenericClient.h"
 #include "aichat/LLMClientFactory.h"
 #include "aichat/AnthropicClient.h"
 #include "aichat/OpenAIClient.h"
@@ -32,9 +33,10 @@ private slots:
         auto c = LLMClientFactory::create(p);
         QVERIFY(dynamic_cast<OpenAIClient *>(c.get()));
     }
-    void genericYamlNotYet() {
+    void genericYamlClient() {
         Preferences p; p.llmVendor = "Generic";
-        QVERIFY_THROWS_EXCEPTION(LLMError, LLMClientFactory::create(p));
+        auto c = LLMClientFactory::create(p);
+        QVERIFY(dynamic_cast<GenericClient *>(c.get()));
     }
 };
 

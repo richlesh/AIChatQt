@@ -1,0 +1,5 @@
+Prompt:
+  URI: @BASE@/p
+  Body: '{}'
+  Response:
+    ContentPath: "@PATH@"

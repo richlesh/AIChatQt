@@ -1,0 +1,48 @@
+{
+"chunks":[
+{"source":"intro.md — Getting Started","text":"## Getting Started\n\nInstall the widget and run the frobnicator.\nUse `frob --fast` for speed."},
+{"source":"intro.md — Getting Started › Install Steps","text":"### Install Steps\n\n1. Download the archive.\n2. Unpack it."},
+{"source":"intro.md — Code Samples","text":"## Code Samples\n\n```\n## not a heading inside a fence\n### nor this\n```\n\nAfter the fence we keep going. Café naïve résumé."},
+{"source":"intro.md — Code Samples › Python","text":"### Python\n\n~~~python\n### still not a heading\nprint(\"hi\")\n~~~\nDone."},
+{"source":"lib.html","text":"var x = \""},
+{"source":"lib.html — fake","text":"fake\n\";"},
+{"source":"lib.html — Library Overview","text":"Library Overview\n\nThe lib provides & exports <functions> \"quoted\" 'single' space done."},
+{"source":"lib.html — Function Table","text":"Function Table\n\nsqrt square root\n\npow power"},
+{"source":"lib.html","text":"Line one\nLine two\nLine three"},
+{"source":"lib.html — Deep Heading","text":"Deep Heading\n\nalpha\n\nbeta"},
+{"source":"notes.txt","text":"Notes about the zebra crossing and the quokka sanctuary.\nZebra stripes are black and white; quokkas smile a lot.\nThe zebra is fast.\n"},
+{"source":"prog.asm","text":"; example program\nstart:  LOAD R1, 5\n        ADD  R1, R1\n        HALT\n"}],
+"strip":"\n\n## intro.md\n\n# Title ignored as preamble\n\nSome preamble text before the first level-2 heading.\n\n## Table of Contents\n\n- one\n- two\n\n## Getting Started\n\nInstall the widget and run the frobnicator.\nUse `frob --fast` for speed.\n\n### Install Steps\n\n1. Download the archive.\n2. Unpack it.\n\n### Empty Parent\n## Empty Section\n## Code Samples\n\n```\n## not a heading inside a fence\n### nor this\n```\n\nAfter the fence we keep going. Café naïve résumé.\n\n### Python\n\n~~~python\n### still not a heading\nprint(\"hi\")\n~~~\nDone.\n\n## lib.html\n\nLibrary Overview\n\nThe lib provides & exports <functions> \"quoted\" 'single' space done.\n\nFunction Table\n\nsqrt square root\n\npow power\n\nLine one\nLine two\nLine three\n\nDeep Heading\n\nalpha\n\nbeta\n\n## notes.txt\n\nNotes about the zebra crossing and the quokka sanctuary.\nZebra stripes are black and white; quokkas smile a lot.\nThe zebra is fast.\n\n## prog.asm\n\n; example program\nstart:  LOAD R1, 5\n        ADD  R1, R1\n        HALT",
+"chunkText":[
+{"lines":2000,"para":50,"chunks":[{"source":"big.txt","len":65187,"head":"Line 0 xxxxxxxxxx\nLi","tail":"xxxxxxxxxxxxxxxxxxxx"},{"source":"big.txt (part 2)","len":12728,"head":"xxxxxxxxxx\nLine 1677","tail":"ine 1999 xxxxxxxxxxx"},{"source":"big.txt (part 3)","len":1022,"head":"77 xxxxxxxxxxxxxxxxx","tail":"ine 1999 xxxxxxxxxxx"}]},
+{"lines":3000,"para":0,"chunks":[{"source":"big.txt","len":65522,"head":"Line 0 xxxxxxxxxx\nLi","tail":" xxxxxxxxxxxxxxxxxxx"},{"source":"big.txt (part 2)","len":51339,"head":"xxxxxxxxxxxxxxxxxx\nL","tail":"ne 2999 xxxxxxxxxxxx"},{"source":"big.txt (part 3)","len":1023,"head":"xxxxxxx\nLine 2977 xx","tail":"ne 2999 xxxxxxxxxxxx"}]},
+{"lines":1800,"para":7,"chunks":[{"source":"big.txt","len":65452,"head":"Line 0 xxxxxxxxxx\nLi","tail":"xxxxxxxxxxxxxxxxxxxx"},{"source":"big.txt (part 2)","len":4760,"head":"xxxxxxxxxxxxxxxxxx\nL","tail":"xxxxxxxxxxxxxxxxxxxx"},{"source":"big.txt (part 3)","len":1023,"head":"xxxxxxxxxxxxxxxxx\nLi","tail":"xxxxxxxxxxxxxxxxxxxx"}]},
+{"flat":200000,"chunks":[{"source":"flat.txt","len":65536,"head":"aaaaaaaaaaaaaaaaaaaa","tail":"aaaaaaaaaaaaaaaaaaaa"},{"source":"flat.txt (part 2)","len":65536,"head":"aaaaaaaaaaaaaaaaaaaa","tail":"aaaaaaaaaaaaaaaaaaaa"},{"source":"flat.txt (part 3)","len":65536,"head":"aaaaaaaaaaaaaaaaaaaa","tail":"aaaaaaaaaaaaaaaaaaaa"},{"source":"flat.txt (part 4)","len":6464,"head":"aaaaaaaaaaaaaaaaaaaa","tail":"aaaaaaaaaaaaaaaaaaaa"},{"source":"flat.txt (part 5)","len":1024,"head":"aaaaaaaaaaaaaaaaaaaa","tail":"aaaaaaaaaaaaaaaaaaaa"}]}],
+"tokenize":[
+{"in":"Hello, World! foo_bar #include <x.h> 3.14","out":["hello","world","foo_bar","#include","x","h","3","14"]},
+{"in":"Café naïve ÜBER İstanbul","out":["café","naïve","über","i","stanbul"]},
+{"in":"tab\tsep\nnl   spaces","out":["tab","sep","nl","spaces"]},
+{"in":"中文 ١٢ ² Ⅰ 😀 emoji","out":["中文","١٢","emoji"]},
+{"in":"","out":[]},
+{"in":"---","out":[]}],
+"queries":[
+{"q":"zebra","topK":4,"hits":[10]},
+{"q":"zebra quokka","topK":4,"hits":[10]},
+{"q":"frobnicator install","topK":4,"hits":[0,1]},
+{"q":"sqrt power","topK":4,"hits":[7]},
+{"q":"ADD R1 HALT","topK":4,"hits":[11]},
+{"q":"nothing matches xyzzy","topK":4,"hits":[]},
+{"q":"the","topK":4,"hits":[10,0,1,6]},
+{"q":"lib exports functions","topK":4,"hits":[6]},
+{"q":"café","topK":4,"hits":[2]},
+{"q":"python print","topK":4,"hits":[3]},
+{"q":"zebra zebra zebra","topK":4,"hits":[10]}],
+"synthetic":{"texts":["apple banana","apple apple banana","banana cherry","apple","cherry cherry cherry apple banana date","date","apple banana","","banana banana apple"],"queries":[
+{"q":"apple","topK":20,"hits":[3,1,0,6,8,4]},
+{"q":"banana","topK":20,"hits":[8,0,2,6,1,4]},
+{"q":"apple banana","topK":20,"hits":[1,8,0,6,3,4,2]},
+{"q":"cherry date","topK":20,"hits":[4,5,2]},
+{"q":"date apple","topK":20,"hits":[5,4,3,1,0,6,8]},
+{"q":"banana banana","topK":20,"hits":[8,0,2,6,1,4]},
+{"q":"elderberry","topK":20,"hits":[]}]}
+}
