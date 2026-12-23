@@ -61,7 +61,11 @@ Qt WebEngine does not ship for every Qt binary on every platform:
   and MSVC arm64 toolchain; may need a build from the Qt installer's arm64 kit).
 - Linux arm64: not in every official installer; distro packages (`qt6-webengine-dev`) or a
   self-built Qt are the likely routes. Linux x64 is the same via distro or installer.
-Stage 0 builds a hello-world WebEngine + QWebChannel app on all five targets and records
+STAGE 0 RESULT (see `PLATFORM_PROOF.md`): WebEngine works on Linux x64/arm64, macOS arm64
+and Windows x64. Qt's prebuilt Windows arm64 kits have no WebEngine; interim plan is to ship
+the x64 build to Windows arm64 (runs under emulation, proven), with a native option later
+(WebView2 behind the `ChatView` interface, or Qt built from source).
+Original Stage 0 intent: Stage 0 builds a hello-world WebEngine + QWebChannel app on all five targets and records
 the exact Qt version and source per target. Starting points from Joshua's workflows: Windows
 uses `jurplel/install-qt-action@v4` with Qt 6.8.3, arch `win64_msvc2022_64` (x64) and
 `win64_msvc2022_arm64_cross_compiled` (arm64, built on the x64 runner, so not runnable

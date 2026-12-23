@@ -14,4 +14,4 @@ cmake --build build
 ./build/webengine-proof --selftest      # prints a JSON report, exit 0 = all checks pass
 ```
 
-Results per target are in `PLATFORM_PROOF.md`.
+Results per target are in `PLATFORM_PROOF.md`; CI on `main` runs the proof on all targets.

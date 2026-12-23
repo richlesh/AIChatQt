@@ -11,7 +11,7 @@ Status: todo / wip / done. Rows match section 1 of PLAN.md.
 | 5 | Agent loop and six tools | todo |
 | 6 | Folder sandbox | todo |
 | 7 | Diff edits, Accept/Reject, full replacement, scoped requests | todo |
-| 8 | Rendering (Markdown, highlight, math, mermaid, emoji, callouts, collapse, lightbox) | wip: highlight.js, MathJax, Mermaid load and run in QtWebEngine on macOS arm64 |
+| 8 | Rendering (Markdown, highlight, math, mermaid, emoji, callouts, collapse, lightbox) | wip: highlight.js, MathJax, Mermaid verified in QtWebEngine on 5 targets (Windows arm64 emulated) |
 | 9 | Plain-text fallback view | todo |
 | 10 | Emoji and symbol replacers | todo |
 | 11 | RAG (embeddings + BM25) | todo |
