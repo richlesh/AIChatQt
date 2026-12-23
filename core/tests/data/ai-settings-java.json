@@ -1,0 +1,18 @@
+{
+  "llmVendor": "Anthropic",
+  "llmModel": "claude-sonnet-4",
+  "llmApiKey": "sk-ant-\u003dabc\u0026def",
+  "webSearchProvider": "Tavily",
+  "webSearchApiKeys": {
+    "Brave Search": "brave-key",
+    "Tavily": "tvly-key"
+  },
+  "aiFontFamily": "Calibri",
+  "aiFontSize": 16,
+  "aiCodeFontFamily": "Menlo",
+  "aiCodeFontSize": 12,
+  "userPromptColor": "#88FF88",
+  "userTextColor": "#555555",
+  "aiResponseColor": "#33BB00",
+  "aiTextColor": "#DDFFDD"
+}
