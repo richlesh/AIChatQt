@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="ai_chat.css">
+<link rel="stylesheet" href="hljs-glowingcat.css">
+<script>
+  window.MathJax = { tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] },
+                     svg: { fontCache: 'global' } };
+</script>
+<script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script src="highlight.min.js"></script>
+<script src="tex-svg.js"></script>
+<script src="mermaid.min.js"></script>
+</head>
+<body>
+<div class="bubble">
+<pre><code id="code" class="language-java">public class Hello { public static void main(String[] a) { System.out.println("hi"); } }</code></pre>
+<p id="math">Inline $E=mc^2$ and display $$\int_0^1 x^2\,dx = \tfrac13$$</p>
+<pre id="mm" class="mermaid">graph TD; A--&gt;B;</pre>
+</div>
+<script>
+async function runProof() {
+  const r = { userAgent: navigator.userAgent, checks: {} };
+  try {
+    hljs.highlightElement(document.getElementById('code'));
+    r.checks.highlight = !!document.querySelector('#code span[class^="hljs-"]');
+  } catch (e) { r.checks.highlight = false; r.highlightError = String(e); }
+  try {
+    await MathJax.startup.promise;
+    await MathJax.typesetPromise([document.getElementById('math')]);
+    r.checks.mathjax = !!document.querySelector('#math mjx-container svg');
+  } catch (e) { r.checks.mathjax = false; r.mathjaxError = String(e); }
+  try {
+    mermaid.initialize({ startOnLoad: false });
+    await mermaid.run({ nodes: [document.getElementById('mm')] });
+    r.checks.mermaid = !!document.querySelector('#mm svg');
+  } catch (e) { r.checks.mermaid = false; r.mermaidError = String(e); }
+  return r;
+}
+new QWebChannel(qt.webChannelTransport, async function (channel) {
+  const bridge = channel.objects.bridge;
+  window.bridge = bridge;
+  bridge.fromCpp.connect(function (msg) { window.lastFromCpp = msg; });
+  const r = await runProof();
+  bridge.echo('roundtrip', function (reply) {
+    r.checks.bridgeEcho = (reply === 'echo:roundtrip');
+    bridge.report(JSON.stringify(r));
+  });
+});
+</script>
+</body>
+</html>

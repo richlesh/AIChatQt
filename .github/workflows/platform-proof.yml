@@ -1,0 +1,133 @@
+name: Stage 0 platform proof
+
+# Builds webengine-proof on all five targets and runs `--selftest` (QtWebEngine + QWebChannel
+# + highlight.js + MathJax + Mermaid). Each job uploads its JSON report. No signing here;
+# release workflows (adapted from Joshua) come in Stage 6.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64,   runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Qt6 + WebEngine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ xvfb \
+            qt6-base-dev qt6-webengine-dev qt6-webengine-dev-tools qt6-webchannel-dev \
+            libgl1-mesa-dev libglu1-mesa-dev libnss3 libxcomposite1 libxdamage1 libxrandr2 \
+            libxkbcommon-x11-0 libxcb-cursor0
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - name: Selftest
+        env:
+          QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox   # CI containers lack user namespaces
+        run: xvfb-run -a ./build/webengine-proof --selftest | tee report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: report-linux-${{ matrix.arch }}, path: report.json }
+
+  macos:
+    name: macOS arm64
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Qt6 (Homebrew qt includes QtWebEngine)
+        run: brew install qt cmake ninja
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix qt)" -DCMAKE_OSX_ARCHITECTURES=arm64
+          cmake --build build
+      - name: Selftest
+        env:
+          QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox
+        run: ./build/webengine-proof --selftest | tee report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: report-macos-arm64, path: report.json }
+
+  windows-x64:
+    name: Windows x64
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          modules: 'qtwebengine qtwebchannel qtpositioning'
+          cache: true
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: amd64 }
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$env:Qt6_DIR/.."
+          cmake --build build
+      - name: Deploy and selftest
+        shell: pwsh
+        env:
+          QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox
+        run: |
+          windeployqt build/webengine-proof.exe
+          ./build/webengine-proof.exe --selftest | Tee-Object report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: report-windows-x64, path: report.json }
+
+  windows-arm64-build:
+    name: Windows arm64 (cross-compiled build)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      # UNVERIFIED: whether this kit offers qtwebengine. If the install step fails here,
+      # that is the Stage 0 answer for Windows arm64 (see PLAN.md D2).
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_arm64_cross_compiled
+          modules: 'qtwebengine qtwebchannel qtpositioning'
+          cache: true
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: amd64_arm64 }
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$env:Qt6_DIR/.."
+          cmake --build build
+      - name: Deploy (host windeployqt, arm64 qtpaths)
+        shell: pwsh
+        run: |
+          # UNVERIFIED: cross-deploy flags
+          windeployqt build/webengine-proof.exe --qtpaths "$env:QT_ROOT_DIR/bin/qtpaths.bat"
+      - uses: actions/upload-artifact@v4
+        with: { name: build-windows-arm64, path: build }
+
+  windows-arm64-run:
+    name: Windows arm64 (run selftest)
+    needs: windows-arm64-build
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: build-windows-arm64, path: build }
+      - name: Selftest
+        shell: pwsh
+        env:
+          QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox
+        run: ./build/webengine-proof.exe --selftest | Tee-Object report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: report-windows-arm64, path: report.json }
