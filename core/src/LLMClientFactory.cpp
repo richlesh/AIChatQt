@@ -2,6 +2,7 @@
 #include "aichat/LLMClientFactory.h"
 
 #include "aichat/AnthropicClient.h"
+#include "aichat/GenericClient.h"
 #include "aichat/OpenAIClient.h"
 #include "aichat/VendorRegistry.h"
 
@@ -13,7 +14,7 @@ std::shared_ptr<LLMClient> LLMClientFactory::create(const Preferences &prefs,
     const auto info = VendorRegistry::vendor(vendor);
 
     if (info && info->clientType == "generic")
-        throw LLMError("The Generic vendor is not available yet.");  // Stage 2: GenericClient
+        return std::make_shared<GenericClient>(prefs.llmApiKey, prefs.llmModel, http);
 
     if (info && info->clientType == "anthropic")
         return std::make_shared<AnthropicClient>(prefs.llmApiKey, prefs.llmModel,

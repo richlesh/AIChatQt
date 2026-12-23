@@ -1,0 +1,5 @@
+Prompt:
+  URI: @BASE@/raw
+  Method: put
+  Headers:
+    Accept: application/json

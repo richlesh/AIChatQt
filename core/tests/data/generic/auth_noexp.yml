@@ -1,0 +1,14 @@
+Auth:
+  TokenURI: @BASE@/identity/token
+  Headers:
+    Content-Type: application/x-www-form-urlencoded
+  Body: "key=${AUTH_TOKEN}"
+  Response:
+    TokenPath: "token"
+Prompt:
+  URI: @BASE@/chat
+  Headers:
+    Authorization: "Bearer ${AUTH_TOKEN}"
+  Body: '{"p":"${PROMPT}"}'
+  Response:
+    ContentPath: "r"

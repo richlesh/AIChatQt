@@ -1,0 +1,36 @@
+Auth:
+  TokenURI: @BASE@/identity/token
+  Method: POST
+  Headers:
+    Content-Type: application/x-www-form-urlencoded
+  Body: "grant_type=urn:ibm:params:oauth:grant-type:apikey&apikey=${AUTH_TOKEN}"
+  Response:
+    TokenPath: "access_token"
+    ExpiresInPath: "expires_in"
+Prompt:
+  URI: @BASE@/ml/v1/text/chat?version=2024-10-08
+  Method: POST
+  Headers:
+    Content-Type: application/json
+    Accept: application/json
+    Authorization: "Bearer ${AUTH_TOKEN}"
+  ConversationMode: multi-turn
+  Body: |
+    {
+      "model_id": "${MODEL}",
+      "messages": ${MESSAGES},
+      "stream": false
+    }
+  Response:
+    ContentPath: "choices[0].message.content"
+
+Models:
+  URI: @BASE@/ml/v1/models
+  Method: POST
+  Headers:
+    Content-Type: application/json
+    Authorization: "Bearer ${AUTH_TOKEN}"
+  Body: '{"filter":"chat","guid":"${GUID}"}'
+  Response:
+    ListPath: "resources"
+    IdField: "model_id"
