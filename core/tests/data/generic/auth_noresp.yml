@@ -1,0 +1,8 @@
+Auth:
+  TokenURI: @BASE@/identity/token
+  Body: "key=${AUTH_TOKEN}"
+Prompt:
+  URI: @BASE@/chat
+  Body: '{"p":"${PROMPT}"}'
+  Response:
+    ContentPath: "r"

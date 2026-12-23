@@ -1,0 +1,11 @@
+<RCC>
+  <qresource prefix="/">
+    <file>generic_vendor.yml</file>
+    <file>config/config-index.txt</file>
+    <file>config/Amazon_Bedrock.yml</file>
+    <file>config/Anthropic_Claude.yml</file>
+    <file>config/IBM_Watsonx.yml</file>
+    <file>config/Microsoft_Azure.yml</file>
+    <file>config/OpenAI.yml</file>
+  </qresource>
+</RCC>

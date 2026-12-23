@@ -1,0 +1,29 @@
+Prompt:
+  URI: @BASE@/v1/chat/completions
+  Method: POST
+  Headers:
+    Content-Type: application/json
+    Authorization: "Bearer ${AUTH_TOKEN}"
+  ConversationMode: Multi-Turn
+  Body: |
+    {
+      "model": "${MODEL}",
+      "messages": ${MESSAGES},
+      "temperature": 0,
+      "stream": false
+    }
+  Response:
+    ContentPath: "choices[0].message.content"
+
+Models:
+  URI: @BASE@/v1/models
+  Method: GET
+  Headers:
+    Authorization: "Bearer ${AUTH_TOKEN}"
+  Response:
+    ListPath: "data"
+    IdField: "id"
+
+Embedding:
+  URI: " @BASE@/v1/embeddings "
+  Model: text-embedding-3-small

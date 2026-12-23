@@ -1,0 +1,10 @@
+Prompt:
+  URI: "@BASE@/v1/messages?model=${MODEL}&g=${GUID}"
+  Method: POST
+  Headers:
+    Content-Type: application/json
+    X-Api-Key: "${AUTH_TOKEN}"
+    Accept: application/json
+  Body: '{"model":"${MODEL}","system":"${SYSTEM_PROMPT}","messages":${MESSAGES_NO_SYSTEM},"max_tokens":1024}'
+  Response:
+    ContentPath: "content[0].text"

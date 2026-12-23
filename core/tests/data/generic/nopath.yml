@@ -1,0 +1,5 @@
+Prompt:
+  URI: @BASE@/raw
+  Body: '{"p":"${PROMPT}"}'
+  Response:
+    Other: x

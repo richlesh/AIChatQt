@@ -1,0 +1,30 @@
+Prompt:
+  URI: @BASE@/api/conversation
+  Method: POST
+  Headers:
+    Content-Type: application/json
+    Authorization: "Basic ${AUTH_TOKEN}"
+  ConversationMode: single-shot
+  Body: |
+    {
+      "model": "${MODEL}",
+      "messages": [
+        {"role": "system", "content": "${SYSTEM_PROMPT}"},
+        {"role": "user", "content": "${PROMPT}"}
+      ],
+      "temperature": 0,
+      "conversation_guid": "${GUID}",
+      "conversation_mode": ["non-rag"],
+      "stream": false
+    }
+  Response:
+    ContentPath: "choices[0].message.content"
+
+Models:
+  URI: @BASE@/api/models
+  Method: GET
+  Headers:
+    Authorization: "Basic ${AUTH_TOKEN}"
+  Response:
+    ListPath: ""
+    IdField: "model_id"
