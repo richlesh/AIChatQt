@@ -16,8 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x64,   runner: ubuntu-24.04 }
-          - { arch: arm64, runner: ubuntu-24.04-arm }
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
       - name: Install Qt6 + WebEngine
@@ -37,7 +39,9 @@ jobs:
         run: xvfb-run -a ./build/webengine-proof --selftest | tee report.json
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: report-linux-${{ matrix.arch }}, path: report.json }
+        with:
+          name: report-linux-${{ matrix.arch }}
+          path: report.json
 
   macos:
     name: macOS arm64
@@ -57,7 +61,9 @@ jobs:
         run: ./build/webengine-proof --selftest | tee report.json
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: report-macos-arm64, path: report.json }
+        with:
+          name: report-macos-arm64
+          path: report.json
 
   windows-x64:
     name: Windows x64
@@ -71,7 +77,8 @@ jobs:
           modules: 'qtwebengine qtwebchannel qtpositioning'
           cache: true
       - uses: ilammy/msvc-dev-cmd@v1
-        with: { arch: amd64 }
+        with:
+          arch: amd64
       - name: Build
         shell: pwsh
         run: |
@@ -86,7 +93,9 @@ jobs:
           ./build/webengine-proof.exe --selftest | Tee-Object report.json
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: report-windows-x64, path: report.json }
+        with:
+          name: report-windows-x64
+          path: report.json
 
   windows-arm64-build:
     name: Windows arm64 (cross-compiled build)
@@ -102,7 +111,8 @@ jobs:
           modules: 'qtwebengine qtwebchannel qtpositioning'
           cache: true
       - uses: ilammy/msvc-dev-cmd@v1
-        with: { arch: amd64_arm64 }
+        with:
+          arch: amd64_arm64
       - name: Build
         shell: pwsh
         run: |
@@ -114,7 +124,9 @@ jobs:
           # UNVERIFIED: cross-deploy flags
           windeployqt build/webengine-proof.exe --qtpaths "$env:QT_ROOT_DIR/bin/qtpaths.bat"
       - uses: actions/upload-artifact@v4
-        with: { name: build-windows-arm64, path: build }
+        with:
+          name: build-windows-arm64
+          path: build
 
   windows-arm64-run:
     name: Windows arm64 (run selftest)
@@ -122,7 +134,9 @@ jobs:
     runs-on: windows-11-arm
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: build-windows-arm64, path: build }
+        with:
+          name: build-windows-arm64
+          path: build
       - name: Selftest
         shell: pwsh
         env:
@@ -130,4 +144,6 @@ jobs:
         run: ./build/webengine-proof.exe --selftest | Tee-Object report.json
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: report-windows-arm64, path: report.json }
+        with:
+          name: report-windows-arm64
+          path: report.json
