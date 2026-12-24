@@ -46,6 +46,6 @@ if(AICHATQT_BUILD_TESTS)
     endif()
     target_link_libraries(${name} PRIVATE aichat-ui Qt6::Test)
     add_test(NAME ${name} COMMAND ${name})
-    set_tests_properties(${name} PROPERTIES TIMEOUT 120)
+    set_tests_properties(${name} PROPERTIES TIMEOUT 120 ENVIRONMENT "AICHAT_LANG=en")   # tests assert English texts
   endforeach()
 endif()
