@@ -86,11 +86,17 @@ QString AgentTools::execute(const QString &name, const QString &argumentsJson, C
     QJsonObject args;
     {
         const QString src = isBlank(argumentsJson) ? QStringLiteral("{}") : argumentsJson;
+        // Strict first; Gson's lenient reader accepts more (single quotes, trailing commas, comments...).
         QJsonParseError pe;
         const QJsonDocument doc = QJsonDocument::fromJson(src.toUtf8(), &pe);
-        if (pe.error != QJsonParseError::NoError)
-            return "Error: tool arguments are not valid JSON: " + pe.errorString();
-        if (doc.isObject()) args = doc.object();
+        if (pe.error == QJsonParseError::NoError) {
+            if (doc.isObject()) args = doc.object();
+        } else {
+            QJsonValue v;
+            QString err;
+            if (!parseLenientJson(src, &v, &err)) return "Error: tool arguments are not valid JSON: " + err;
+            if (v.isObject()) args = v.toObject();
+        }
     }
     if (name == WEB_SEARCH) return webSearch(jsonStr(args, "query"), cancel);
     if (name == WEB_FETCH) return webFetch(jsonStr(args, "url"), cancel);

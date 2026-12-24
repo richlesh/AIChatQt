@@ -20,6 +20,16 @@ struct HttpRequest {
     QList<QPair<QByteArray, QByteArray>> headers;
     QByteArray body;
     int timeoutMs = 120000;
+    /// Java HttpClient.connectTimeout: abort when the connection (TCP + TLS) and the request upload
+    /// have not completed within this time. 0 disables. Chat clients and Generic prompt calls use
+    /// 30 s (the default); Generic models and token exchange set 10 s.
+    int connectTimeoutMs = 30000;
+    /// Java Redirect.NORMAL: follow 301/302/303/307/308, never https -> http, at most 5 hops.
+    /// Off by default (LLM clients must see a redirect as a response).
+    bool followRedirects = false;
+    /// When > 0 the reply is aborted once more than this many body bytes arrived and the first
+    /// maxBodyBytes bytes are returned as a normal (non-error) response. 0 = unlimited.
+    qint64 maxBodyBytes = 0;
 };
 
 struct HttpResponse {

@@ -189,6 +189,22 @@ private slots:
         QVERIFY(!GenericVendorConfig::applyTrustStore());
     }
 
+    void applyTrustStoreFailsClosedOnBadStore() {
+        const QSslConfiguration saved = QSslConfiguration::defaultConfiguration();
+        QFile bad(home.path() + "/bad2.jks");
+        QVERIFY(bad.open(QIODevice::WriteOnly));
+        bad.write("this is not a keystore");
+        bad.close();
+        useYaml("TrustStore:\n  Path: " + home.path() + "/bad2.jks\n  Password: x\n");
+        QVERIFY(!GenericVendorConfig::applyTrustStore());
+        QVERIFY(!GenericVendorConfig::lastTrustStoreError().isEmpty());
+        QVERIFY(QSslConfiguration::defaultConfiguration().caCertificates().isEmpty());
+        useYaml("TrustStore:\n  Path: " + home.path() + "/missing.jks\n");
+        QVERIFY(!GenericVendorConfig::applyTrustStore());
+        QVERIFY(GenericVendorConfig::lastTrustStoreError().isEmpty());
+        QSslConfiguration::setDefaultConfiguration(saved);
+    }
+
     void applyTrustStoreInstallsJavaKeystore() {
         // Integration with TrustStore: a real keytool JKS replaces the default CA set.
         const QString jks = QFileInfo(QStringLiteral(__FILE__)).absolutePath() + "/data/truststore/trust.jks";

@@ -19,6 +19,7 @@ QString AgentTools::webSearch(const QString &query, CancelToken cancel) {
     const QString type = m_provider.type.toLower();
     HttpRequest req;
     req.timeoutMs = 30000;
+    req.followRedirects = true;
     if (type == "tavily") {
         const QJsonObject body{{"query", query}, {"max_results", 5}};
         req.method = "POST";
@@ -66,6 +67,8 @@ QString AgentTools::webFetch(const QString &url, CancelToken cancel) {
     HttpRequest req;
     req.url = uri;
     req.timeoutMs = 30000;
+    req.followRedirects = true;
+    req.maxBodyBytes = kMaxFetchBytes;
     req.headers = {{"User-Agent", "Mozilla/5.0 (GlowingCat AI Chat)"},
                    {"Accept", "text/html,text/plain,application/json;q=0.9,*/*;q=0.5"}};
     const HttpResponse resp = m_http->send(req, cancel);

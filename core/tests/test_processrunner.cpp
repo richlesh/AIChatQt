@@ -88,6 +88,28 @@ private slots:
 #endif
 
 #ifndef Q_OS_WIN
+    void honoursShellEnvironmentVariable() {
+        QTemporaryDir d;
+        const QString sh = d.filePath("myshell.sh");
+        QFile f(sh);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("#!/bin/sh\necho custom-shell \"$1\"\nshift\nexec /bin/sh -c \"$@\"\n");
+        f.close();
+        f.setPermissions(f.permissions() | QFileDevice::ExeOwner | QFileDevice::ExeUser);
+        const QByteArray old = qgetenv("SHELL");
+        qputenv("SHELL", sh.toUtf8());
+        auto r = ProcessRunner::run("echo hi", d.path());
+        QVERIFY(r.output.startsWith("custom-shell -c"));
+        QVERIFY(r.output.contains("hi"));
+        qputenv("SHELL", "   ");   // blank: falls back to /bin/sh
+        r = ProcessRunner::run("echo hi", d.path());
+        QCOMPARE(r.output, QString("hi\n"));
+        qunsetenv("SHELL");
+        r = ProcessRunner::run("echo hi", d.path());
+        QCOMPARE(r.output, QString("hi\n"));
+        if (old.isEmpty()) qunsetenv("SHELL"); else qputenv("SHELL", old);
+    }
+
     void runsInWorkingDirAndMergesStderr() {
         QTemporaryDir d;
         auto r = ProcessRunner::run("pwd; echo err 1>&2; exit 3", d.path());

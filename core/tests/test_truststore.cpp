@@ -1,5 +1,8 @@
 // (c) 2026 Glowing Cat Software
 #include "../src/TrustStoreAes.h"
+#include "MockHttpServer.h"
+#include "aichat/ConfigPaths.h"
+#include "aichat/GenericVendorConfig.h"
 #include "aichat/HttpClient.h"
 #include "aichat/TrustStore.h"
 
@@ -8,6 +11,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSslConfiguration>
+#include <QTemporaryDir>
 #include <QSslKey>
 #include <QSslSocket>
 #include <QTcpServer>
@@ -51,16 +55,17 @@ public:
     QSslKey key;
     QSslCertificate cert;
     QList<QSslCertificate> chain;
+    QByteArray response = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
 protected:
     void incomingConnection(qintptr fd) override {
         auto *s = new QSslSocket(this);
         s->setSocketDescriptor(fd);
         s->setLocalCertificate(cert);
         s->setPrivateKey(key);
-        connect(s, &QSslSocket::readyRead, s, [s] {
+        connect(s, &QSslSocket::readyRead, s, [this, s] {
             if (!s->peek(4).startsWith("GET")) return;
             if (!s->readAll().contains("\r\n\r\n")) return;
-            s->write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+            s->write(response);
             s->disconnectFromHost();
         });
         connect(s, &QSslSocket::disconnected, s, &QObject::deleteLater);
@@ -243,6 +248,94 @@ private slots:
 
     void installAsDefaultSemantics() {
         QVERIFY(!TrustStore::installAsDefault({}));
+    }
+
+
+    // Loads the fixture TLS identity into `server`; skips when the TLS backend cannot.
+    bool loadServer(TlsServer &server) {
+        QFile p12(fx("server.p12"));
+        if (!p12.open(QIODevice::ReadOnly)) return false;
+        QSslKey key;
+        QSslCertificate cert;
+        QList<QSslCertificate> extra;
+        if (!QSslCertificate::importPkcs12(&p12, &key, &cert, &extra, kPw.toUtf8()) || key.isNull() || cert.isNull())
+            return false;
+        server.key = key;
+        server.cert = cert;
+        return server.listen(QHostAddress::LocalHost, 0);
+    }
+
+    void unloadableTrustStoreFailsClosed() {
+        if (!QSslSocket::supportsSsl()) QSKIP("TLS backend not available in this environment");
+        TlsServer server;
+        if (!loadServer(server)) QSKIP("TLS backend cannot import the PKCS12 server identity");
+        HttpRequest req;
+        req.url = QUrl(QString("https://127.0.0.1:%1/").arg(server.serverPort()));
+        req.timeoutMs = 15000;
+
+        QTemporaryDir home;
+        (void)GenericVendorConfig::defaultYaml();
+        ConfigPaths::setHomeOverride(home.path());
+        const QSslConfiguration saved = QSslConfiguration::defaultConfiguration();
+
+        // Start from a trusting configuration (fixture CA installed) so that a fail-closed result is visible.
+        const auto trust = TrustStore::load(fx("trust.jks"), kPw, "JKS");
+        QVERIFY2(trust.ok(), qPrintable(trust.error));
+        QVERIFY(TrustStore::installAsDefault(trust.certificates));
+        QCOMPARE(makeDefaultHttpClient()->send(req).status, 200);
+
+        // Wrong password: Java's SSLContext would fail every handshake; so do we.
+        QVERIFY(GenericVendorConfig::saveYamlString("TrustStore:\n  Path: " + fx("trust.p12") + "\n  Password: wrong\n  Type: PKCS12\n"));
+        QVERIFY(!GenericVendorConfig::applyTrustStore());
+        QVERIFY(!GenericVendorConfig::lastTrustStoreError().isEmpty());
+        QVERIFY(QSslConfiguration::defaultConfiguration().caCertificates().isEmpty());
+        const auto failed = makeDefaultHttpClient()->send(req);
+        QVERIFY2(failed.status == 0 && !failed.error.isEmpty(), "HTTPS must fail with an unusable trust store");
+
+        // A missing file is ignored (nothing installed, no error text).
+        QVERIFY(GenericVendorConfig::saveYamlString("TrustStore:\n  Path: " + home.path() + "/nope.jks\n  Password: x\n"));
+        QVERIFY(!GenericVendorConfig::applyTrustStore());
+        QVERIFY(GenericVendorConfig::lastTrustStoreError().isEmpty());
+
+        // A good store clears the error and works.
+        QVERIFY(GenericVendorConfig::saveYamlString("TrustStore:\n  Path: " + fx("trust.jks") + "\n  Password: changeit\n"));
+        QVERIFY(GenericVendorConfig::applyTrustStore());
+        QVERIFY(GenericVendorConfig::lastTrustStoreError().isEmpty());
+        QCOMPARE(makeDefaultHttpClient()->send(req).status, 200);
+
+        QSslConfiguration::setDefaultConfiguration(saved);
+        ConfigPaths::setHomeOverride(QString());
+    }
+
+    void blankPasswordIsNoPassword() {
+        QTemporaryDir home;
+        (void)GenericVendorConfig::defaultYaml();
+        ConfigPaths::setHomeOverride(home.path());
+        QVERIFY(GenericVendorConfig::saveYamlString("TrustStore:\n  Path: /x/y.jks\n  Password: \"   \"\n"));
+        QVERIFY(GenericVendorConfig::trustStoreSettings().password.isEmpty());
+        ConfigPaths::setHomeOverride(QString());
+    }
+
+    void httpsToHttpRedirectIsNotFollowed() {
+        if (!QSslSocket::supportsSsl()) QSKIP("TLS backend not available in this environment");
+        MockHttpServer plain;
+        QVERIFY(plain.isListening());
+        plain.setHandler([](const MockRequest &) { return MockReply{200, "plain", {}}; });
+        TlsServer server;
+        if (!loadServer(server)) QSKIP("TLS backend cannot import the PKCS12 server identity");
+        server.response = "HTTP/1.1 302 Found\r\nLocation: " + plain.baseUrl().toUtf8()
+                          + "/t\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        const QSslConfiguration saved = QSslConfiguration::defaultConfiguration();
+        const auto trust = TrustStore::load(fx("trust.jks"), kPw, "JKS");
+        QVERIFY(TrustStore::installAsDefault(trust.certificates));
+        HttpRequest req;
+        req.url = QUrl(QString("https://127.0.0.1:%1/").arg(server.serverPort()));
+        req.timeoutMs = 15000;
+        req.followRedirects = true;
+        const auto resp = makeDefaultHttpClient()->send(req);
+        QSslConfiguration::setDefaultConfiguration(saved);
+        QCOMPARE(resp.status, 302);                 // returned as is, like Java
+        QCOMPARE(plain.requests().size(), 0);       // the http:// target was never contacted
     }
 
     void endToEndTrustStoreReplacesDefaultRoots() {
