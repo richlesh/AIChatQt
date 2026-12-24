@@ -103,14 +103,3 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAICHATQT_BUILD_PROOF=OFF -DAICHATQT_BUILD_UI=OFF -DCMAKE_PREFIX_PATH="$env:Qt6_DIR/.."
           cmake --build build
           ctest --test-dir build --output-on-failure
-      - name: Diagnose failing Windows tests
-        if: failure()
-        shell: pwsh
-        run: |
-          foreach ($t in 'test_configpaths','test_pathsandbox') {
-            $exe = Get-ChildItem -Path build -Recurse -Filter "$t.exe" | Select-Object -First 1
-            Write-Host "=== $t ($($exe.FullName))"
-            & $exe.FullName -v1 -o "$t.log,txt"
-            Get-Content "$t.log" | Select-Object -First 80
-            Write-Host "exit code: $LASTEXITCODE"
-          }
