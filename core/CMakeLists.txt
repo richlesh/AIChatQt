@@ -89,6 +89,15 @@ add_library(aichat-core STATIC ${AICHAT_CORE_SOURCES} ${AICHAT_CORE_HEADERS} ${A
 add_library(AIChatQt::core ALIAS aichat-core)
 target_include_directories(aichat-core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(aichat-core PUBLIC Qt6::Core Qt6::Network PRIVATE yaml-cpp::yaml-cpp libcmark-gfm-extensions_static libcmark-gfm_static)
+# Translations: translations/aichat_<lang>.ts (generated once from the Java bundles by
+# tools/properties_to_ts.py) are compiled with lrelease and embedded as :/aichat/i18n/aichat_<lang>.qm.
+# Needs Qt LinguistTools (Ubuntu: qt6-l10n-tools; macOS: brew qt; Windows/Qt installer: included).
+find_package(Qt6 REQUIRED COMPONENTS LinguistTools)
+file(GLOB AICHAT_TS_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../translations/aichat_*.ts)
+qt_add_lrelease(aichat-core TS_FILES ${AICHAT_TS_FILES} QM_FILES_OUTPUT_VARIABLE AICHAT_QM_FILES)
+qt_add_resources(aichat-core aichat_i18n PREFIX "/aichat/i18n" BASE "${CMAKE_CURRENT_BINARY_DIR}" OUTPUT_TARGETS AICHAT_I18N_RES_TARGETS FILES ${AICHAT_QM_FILES})
+set(AICHAT_TS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../translations")
+
 # cmark-gfm ships no usable include-dir usage requirements; add them as SYSTEM so its headers stay warning-free.
 target_include_directories(aichat-core SYSTEM PRIVATE
   $<BUILD_INTERFACE:${cmark-gfm_SOURCE_DIR}/src> $<BUILD_INTERFACE:${cmark-gfm_BINARY_DIR}/src>
@@ -107,7 +116,7 @@ if(AICHATQT_INSTALL)
     set_target_properties(${_d} PROPERTIES EXPORT_NAME aichat_${_d})
   endforeach()
   set_target_properties(aichat-core PROPERTIES EXPORT_NAME core)
-  install(TARGETS aichat-core ${AICHAT_BUNDLED_DEPS} EXPORT AIChatQtTargets
+  install(TARGETS aichat-core ${AICHAT_BUNDLED_DEPS} ${AICHAT_I18N_RES_TARGETS} EXPORT AIChatQtTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
   install(DIRECTORY include/aichat DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h")
 endif()
@@ -120,6 +129,8 @@ if(AICHATQT_BUILD_TESTS)
     get_filename_component(name ${src} NAME_WE)
     add_executable(${name} ${src})
     target_link_libraries(${name} PRIVATE aichat-core Qt6::Test)
+    target_compile_definitions(${name} PRIVATE AICHAT_TS_DIR="${AICHAT_TS_DIR}")
     add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES ENVIRONMENT "AICHAT_LANG=en")   # tests assert the English texts
   endforeach()
 endif()

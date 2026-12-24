@@ -3,6 +3,7 @@
 
 #include "aichat/GenericVendorConfig.h"
 #include "aichat/HttpClient.h"
+#include "aichat/I18n.h"
 #include "aichat/LLMClientFactory.h"
 #include "aichat/VendorRegistry.h"
 #include "aichat/ui/ColorSwatchButton.h"
@@ -158,6 +159,7 @@ AIChatPreferencesDialog::AIChatPreferencesDialog(const Preferences &prefs, const
                                                  QWidget *parent)
     : QDialog(parent), m_prefs(prefs), m_hostColors(colors != nullptr), m_fetcher(defaultFetcherOverride() ? defaultFetcherOverride() : ModelFetcher(defaultFetch)),
       m_state(std::make_shared<State>()) {
+    I18n::installDefaultOnce();
     m_state->dialog = this;
     setWindowTitle(strings::prefsTitle());
     setObjectName(QStringLiteral("aichat.prefsDialog"));

@@ -8,6 +8,7 @@
 #include "ChatHtmlInternal.h"
 #include "aichat/DiffApplier.h"
 #include "aichat/EmojiReplacer.h"
+#include "aichat/I18n.h"
 
 #include <QFile>
 
@@ -17,30 +18,30 @@ namespace aichat {
 
 namespace {
 
-// ---- UI strings: AIChatMessages.properties (English), kept in one place for later i18n ----
+// ---- UI strings: AIChatMessages.properties (translated through aichat::tr) ----
 struct Messages {
-    static QString thinking() { return QStringLiteral("Thinking..."); }
-    static QString cancel() { return QStringLiteral("Cancel"); }
-    static QString codeShow() { return QStringLiteral("Show"); }
-    static QString codeHide() { return QStringLiteral("Hide"); }
-    static QString codeLines() { return QStringLiteral("lines"); }
-    static QString proposedChanges() { return QStringLiteral("Here are the proposed changes. Review and accept or reject."); }
-    static QString updatedDocument() { return QStringLiteral("Here's the updated document. Review and accept or reject the changes."); }
-    static QString previewHeading() { return QStringLiteral("Preview of changes:"); }
+    static QString thinking() { return tr("Thinking..."); }
+    static QString cancel() { return tr("Cancel"); }
+    static QString codeShow() { return tr("Show"); }
+    static QString codeHide() { return tr("Hide"); }
+    static QString codeLines() { return tr("lines"); }
+    static QString proposedChanges() { return tr("Here are the proposed changes. Review and accept or reject."); }
+    static QString updatedDocument() { return tr("Here's the updated document. Review and accept or reject the changes."); }
+    static QString previewHeading() { return tr("Preview of changes:"); }
     static QString previewChangeLabel(int n, int added, int removed) {
-        return QStringLiteral("Change %1 (+%2/-%3):").arg(n).arg(added).arg(removed);
+        return tr("Change %1 (+%2/-%3):", n, added, removed);
     }
-    static QString toolAllow() { return QStringLiteral("Allow"); }
-    static QString toolAlways() { return QStringLiteral("Always"); }
-    static QString toolAlwaysTip() { return QStringLiteral("Allow this tool for the rest of this session"); }
-    static QString toolDeny() { return QStringLiteral("Deny"); }
-    static QString toolRunning() { return QStringLiteral("Running\u2026"); }
-    static QString toolDenied() { return QStringLiteral("Denied."); }
+    static QString toolAllow() { return tr("Allow"); }
+    static QString toolAlways() { return tr("Always"); }
+    static QString toolAlwaysTip() { return tr("Allow this tool for the rest of this session"); }
+    static QString toolDeny() { return tr("Deny"); }
+    static QString toolRunning() { return tr("Running\xE2\x80\xA6"); }
+    static QString toolDenied() { return tr("Denied."); }
     // Literal strings in AIChatPanel's HTML (not in the properties file).
     static QString copyMarkdownTitle() { return QStringLiteral("Copy markdown"); }
     static QString copyCodeTitle() { return QStringLiteral("Copy code"); }
-    static QString accept() { return QStringLiteral("Accept"); }
-    static QString reject() { return QStringLiteral("Reject"); }
+    static QString accept() { return tr("Accept"); }
+    static QString reject() { return tr("Reject"); }
     static QString changesAccepted() { return QStringLiteral("\u2713 Changes accepted."); }
     static QString changesRejected() { return QStringLiteral("\u2717 Changes rejected."); }
 };

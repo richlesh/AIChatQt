@@ -3,6 +3,7 @@
 
 #include "aichat/ChatHtmlRenderer.h"
 #include "aichat/ConfigPaths.h"
+#include "aichat/I18n.h"
 #include "aichat/GenericClient.h"
 #include "aichat/ui/ChatBridge.h"
 #include "aichat/ui/FallbackChatView.h"
@@ -134,6 +135,7 @@ AIChatPanel *AIChatPanel::Builder::build(QWidget *parent) const {
 }
 
 AIChatPanel::AIChatPanel(const Builder &b, QWidget *parent) : QWidget(parent), d(new Impl) {
+    I18n::installDefaultOnce();   // no-op when the host already called I18n::install()
     initUiResources();
     installFontPredicate();
     QtGlyphProvider::install();
