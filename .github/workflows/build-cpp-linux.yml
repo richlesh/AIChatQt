@@ -1,0 +1,95 @@
+name: Build and Release Linux
+
+on:
+  # Fires when a release is published manually on GitHub.
+  release:
+    types: [published]
+  # Run by hand with a tag. Assets are uploaded to the release and kept as workflow artifacts.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. 0.9.0)"
+        required: true
+
+jobs:
+  build-linux:
+    # Native runners for both architectures. Qt WebEngine comes from the distribution
+    # (Qt 6.4 on Ubuntu 24.04), so the packages depend on it instead of bundling it.
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Resolve version/tag
+        id: version
+        run: |
+          RAW="${{ github.event.release.tag_name || github.event.inputs.tag }}"
+          echo "tag=${RAW}" >> "$GITHUB_OUTPUT"
+          echo "version=${RAW#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Qt6 and build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build rpm g++ dpkg-dev \
+            qt6-base-dev qt6-webengine-dev qt6-webengine-dev-tools qt6-webchannel-dev \
+            libqt6webenginecore6-bin libgl1-mesa-dev libglu1-mesa-dev xvfb
+
+      - name: Verify runtime package names exist
+        run: |
+          # The deb Depends names must exist on this Ubuntu release.
+          for p in libqt6webenginewidgets6 libqt6webenginecore6 libqt6webenginecore6-bin libqt6webchannel6 libqt6positioning6 libqt6widgets6 libqt6network6; do
+            apt-cache show "$p" >/dev/null || { echo "::error::package $p not found"; exit 1; }
+          done
+
+      - name: Update version in CMakeLists.txt
+        run: |
+          sed -i "s/project(AIChatQt VERSION [0-9.]*/project(AIChatQt VERSION ${{ steps.version.outputs.version }}/" CMakeLists.txt
+          grep -n "^project(AIChatQt" CMakeLists.txt
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DAICHATQT_BUILD_TESTS=OFF -DAICHATQT_BUILD_PROOF=OFF \
+            -DAICHATQT_BUILD_CLI=OFF -DAICHATQT_INSTALL=OFF
+          cmake --build build --target aichat-app
+
+      - name: Smoke test
+        run: |
+          # The CI container cannot always use Chromium's sandbox.
+          QTWEBENGINE_CHROMIUM_FLAGS="--no-sandbox --disable-gpu" QT_QPA_PLATFORM=offscreen \
+            build/ui/AIChatQt --selftest
+
+      - name: Package deb and rpm
+        run: |
+          packaging/linux/package.sh "${{ steps.version.outputs.version }}" "${{ matrix.arch }}" build/ui/AIChatQt dist
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIChatQt-linux-${{ matrix.arch }}
+          path: |
+            dist/*.deb
+            dist/*.rpm
+
+      - name: Create release if it does not exist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          # The matrix jobs run in parallel, so re-check if create loses a race.
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --title "AIChatQt $TAG" --generate-notes --target "$GITHUB_SHA" \
+            || gh release view "$TAG" >/dev/null
+
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ steps.version.outputs.tag }}" dist/*.deb dist/*.rpm --clobber

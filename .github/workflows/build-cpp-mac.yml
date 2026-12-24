@@ -1,0 +1,187 @@
+name: Build and Release macOS
+
+on:
+  # Fires when a release is published manually on GitHub.
+  release:
+    types: [published]
+  # Run by hand with a tag. Assets are uploaded to the release when it exists
+  # and always kept as workflow artifacts.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. 0.9.0)"
+        required: true
+
+jobs:
+  build-mac:
+    # arm64 only. AIChatQt does not ship an Intel macOS build.
+    runs-on: macos-15
+    permissions:
+      contents: write
+    env:
+      # Signing and notarization run only when their secrets exist. Without them
+      # the job still produces an ad-hoc signed, unnotarized DMG.
+      HAVE_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE_BASE64 != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && 'true' || '' }}
+      HAVE_APPLE_NOTARY: ${{ secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER != '' && secrets.APPLE_API_KEY != '' && 'true' || '' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Resolve version/tag
+        id: version
+        run: |
+          RAW="${{ github.event.release.tag_name || github.event.inputs.tag }}"
+          echo "tag=${RAW}" >> "$GITHUB_OUTPUT"
+          echo "version=${RAW#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Report signing configuration
+        run: |
+          if [ -z "$HAVE_APPLE_CERT" ]; then
+            echo "::warning::APPLE_CERTIFICATE_BASE64 / APPLE_CERTIFICATE_PASSWORD not set: the app is ad-hoc signed, not Developer ID signed."
+          fi
+          if [ -z "$HAVE_APPLE_NOTARY" ] || [ -z "$HAVE_APPLE_CERT" ]; then
+            echo "::warning::Apple notarization secrets (APPLE_API_KEY_ID, APPLE_API_ISSUER, APPLE_API_KEY) or certificate missing: the DMG is NOT notarized."
+          fi
+
+      - name: Install Qt6
+        run: brew install qt cmake ninja
+
+      - name: Import Developer ID certificate
+        if: env.HAVE_APPLE_CERT == 'true'
+        id: cert
+        env:
+          CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          KEYCHAIN_PASSWORD=build-keychain-password
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$RUNNER_TEMP/build.keychain"
+          security set-keychain-settings -lut 21600 "$RUNNER_TEMP/build.keychain"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$RUNNER_TEMP/build.keychain"
+          echo "$CERTIFICATE_BASE64" | base64 --decode -o "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$RUNNER_TEMP/build.keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security list-keychain -d user -s "$RUNNER_TEMP/build.keychain"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$RUNNER_TEMP/build.keychain"
+          IDENTITY_HASH=$(security find-identity -v -p codesigning "$RUNNER_TEMP/build.keychain" | head -1 | awk '{print $2}')
+          if [ -z "$IDENTITY_HASH" ]; then
+            echo "::error::No code signing identity found in the imported certificate"
+            exit 1
+          fi
+          echo "hash=$IDENTITY_HASH" >> "$GITHUB_OUTPUT"
+
+      - name: Update version in CMakeLists.txt
+        run: |
+          sed -i '' "s/project(AIChatQt VERSION [0-9.]*/project(AIChatQt VERSION ${{ steps.version.outputs.version }}/" CMakeLists.txt
+          grep -n "^project(AIChatQt" CMakeLists.txt
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DAICHATQT_BUILD_TESTS=OFF -DAICHATQT_BUILD_PROOF=OFF \
+            -DAICHATQT_BUILD_CLI=OFF -DAICHATQT_INSTALL=OFF \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
+          cmake --build build --target aichat-app
+
+      - name: Deploy Qt (keeping everything WebEngine needs)
+        run: |
+          APP=build/ui/AIChatQt.app
+          # No frameworks or plugins are removed: QtWebEngineCore needs QtQml*, QtQuick*,
+          # QtPdf, QtOpenGL, QtNetwork, QtWebChannel and QtPositioning.
+          "$(brew --prefix qt)/bin/macdeployqt" "$APP" -always-overwrite -no-strip
+          # Homebrew's split Qt leaves absolute and helper-relative references behind.
+          python3 packaging/macos/fix-bundle-deps.py "$APP"
+          test -d "$APP/Contents/Frameworks/QtWebEngineCore.framework/Helpers/QtWebEngineProcess.app"
+          for fw in QtWebEngineCore QtWebChannel QtPositioning QtNetwork QtQml QtQuick QtPdf QtOpenGL; do
+            test -d "$APP/Contents/Frameworks/$fw.framework" || { echo "::error::$fw.framework missing from bundle"; exit 1; }
+          done
+
+      - name: Sign app (inside-out, hardened runtime)
+        run: |
+          IDENTITY="${{ steps.cert.outputs.hash }}"
+          if [ -n "$IDENTITY" ]; then
+            packaging/macos/sign-bundle.sh build/ui/AIChatQt.app "$IDENTITY" --timestamp
+          else
+            packaging/macos/sign-bundle.sh build/ui/AIChatQt.app -
+          fi
+
+      - name: Smoke test the deployed bundle
+        run: |
+          QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox QT_QPA_PLATFORM=cocoa \
+            build/ui/AIChatQt.app/Contents/MacOS/AIChatQt --selftest
+
+      - name: Create DMG
+        env:
+          IDENTITY: ${{ steps.cert.outputs.hash }}
+        run: |
+          VERSION=${{ steps.version.outputs.version }}
+          mkdir -p dist dmg_stage
+          cp -R build/ui/AIChatQt.app dmg_stage/
+          ln -s /Applications dmg_stage/Applications
+
+          hdiutil create -volname "AIChatQt" -srcfolder dmg_stage -ov -format UDRW "dist/AIChatQt-rw.dmg"
+          hdiutil attach "dist/AIChatQt-rw.dmg" -mountpoint /Volumes/AIChatQt
+          cp packaging/icons/AIChatQt.icns /Volumes/AIChatQt/.VolumeIcon.icns
+          SetFile -a C /Volumes/AIChatQt
+
+          # Finder layout. Cosmetic only: the DMG is still valid if Finder is unavailable.
+          osascript <<'EOF' || echo "::warning::Finder layout failed; DMG has the default layout"
+          tell application "Finder"
+            tell disk "AIChatQt"
+              open
+              set current view of container window to icon view
+              set toolbar visible of container window to false
+              set statusbar visible of container window to false
+              set bounds of container window to {100, 100, 640, 400}
+              set theViewOptions to icon view options of container window
+              set arrangement of theViewOptions to not arranged
+              set icon size of theViewOptions to 80
+              set position of item "AIChatQt.app" of container window to {130, 150}
+              set position of item "Applications" of container window to {410, 150}
+              close
+            end tell
+          end tell
+          EOF
+
+          hdiutil detach /Volumes/AIChatQt
+          hdiutil convert "dist/AIChatQt-rw.dmg" -format UDZO -o "dist/AIChatQt-${VERSION}-arm64.dmg"
+          rm "dist/AIChatQt-rw.dmg"
+          if [ -n "$IDENTITY" ]; then
+            codesign --force --sign "$IDENTITY" --timestamp "dist/AIChatQt-${VERSION}-arm64.dmg"
+          fi
+
+      - name: Notarize and staple DMG
+        if: env.HAVE_APPLE_CERT == 'true' && env.HAVE_APPLE_NOTARY == 'true'
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          KEY_FILE="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+          echo "$APPLE_API_KEY" > "$KEY_FILE"
+          xcrun notarytool submit dist/*.dmg \
+            --key "$KEY_FILE" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" --wait
+          xcrun stapler staple dist/*.dmg
+          rm -f "$KEY_FILE"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIChatQt-macos-arm64
+          path: dist/*.dmg
+
+      - name: Create release if it does not exist
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --title "AIChatQt $TAG" --generate-notes --target "$GITHUB_SHA" \
+            || gh release view "$TAG" >/dev/null
+
+      - name: Upload DMG to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ steps.version.outputs.tag }}" dist/*.dmg --clobber

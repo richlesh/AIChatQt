@@ -1,0 +1,22 @@
+Name: aichatqt
+Version: @VERSION@
+Release: 1
+Summary: AIChatQt demo host (Qt AI chat panel)
+License: GPL-3.0
+AutoReqProv: yes
+Requires: qt6-qtbase, qt6-qtbase-gui, qt6-qtwebengine, qt6-qtwebchannel
+
+%description
+Demo application for the AIChatQt chat panel library.
+
+%files
+/usr/bin/AIChatQt
+/usr/share/applications/aichatqt.desktop
+/usr/share/icons/hicolor/256x256/apps/aichatqt.png
+
+%post
+/usr/bin/gtk-update-icon-cache /usr/share/icons/hicolor &>/dev/null || :
+/usr/bin/update-desktop-database /usr/share/applications &>/dev/null || :
+
+%postun
+/usr/bin/gtk-update-icon-cache /usr/share/icons/hicolor &>/dev/null || :

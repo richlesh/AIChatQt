@@ -1,0 +1,10 @@
+Package: aichatqt
+Version: @VERSION@
+Architecture: @DEB_ARCH@
+Maintainer: Richard Lesh <richard@glowingcatsoftware.com>
+Description: AIChatQt demo host (Qt AI chat panel)
+ Demo application for the AIChatQt chat panel library.
+Depends: @DEPENDS@
+Recommends: libqt6webenginecore6-bin
+Section: utils
+Priority: optional
