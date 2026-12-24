@@ -11,6 +11,10 @@ on:
       tag:
         description: "Release tag (e.g. 0.9.0)"
         required: true
+      publish:
+        description: "Create/upload the GitHub release (off = build and keep workflow artifacts only)"
+        type: boolean
+        default: true
 
 jobs:
   build-mac:
@@ -172,7 +176,7 @@ jobs:
           path: dist/*.dmg
 
       - name: Create release if it does not exist
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'release' || inputs.publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -182,6 +186,7 @@ jobs:
             || gh release view "$TAG" >/dev/null
 
       - name: Upload DMG to release
+        if: github.event_name == 'release' || inputs.publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ steps.version.outputs.tag }}" dist/*.dmg --clobber

@@ -10,6 +10,10 @@ on:
       tag:
         description: "Release tag (e.g. 0.9.0)"
         required: true
+      publish:
+        description: "Create/upload the GitHub release (off = build and keep workflow artifacts only)"
+        type: boolean
+        default: true
 
 jobs:
   build-linux:
@@ -38,7 +42,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build rpm g++ dpkg-dev \
-            qt6-base-dev qt6-webengine-dev qt6-webengine-dev-tools qt6-webchannel-dev \
+            qt6-base-dev qt6-tools-dev qt6-l10n-tools qt6-webengine-dev qt6-webengine-dev-tools qt6-webchannel-dev \
             libqt6webenginecore6-bin libgl1-mesa-dev libglu1-mesa-dev xvfb
 
       - name: Verify runtime package names exist
@@ -80,6 +84,7 @@ jobs:
             dist/*.rpm
 
       - name: Create release if it does not exist
+        if: github.event_name == 'release' || inputs.publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -90,6 +95,7 @@ jobs:
             || gh release view "$TAG" >/dev/null
 
       - name: Upload to release
+        if: github.event_name == 'release' || inputs.publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ steps.version.outputs.tag }}" dist/*.deb dist/*.rpm --clobber

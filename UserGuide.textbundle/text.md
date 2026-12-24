@@ -212,7 +212,7 @@ Select text in the conversation and use the Copy command (**Cmd+C** / **Ctrl+C**
 
 **Plain-text view.** If the embedded browser component (Qt WebEngine) cannot start, or if you start the application with the environment variable `AICHAT_NO_WEBENGINE=1`, the panel uses a basic text view instead. It shows the conversation with Accept/Reject and tool buttons, but code blocks have no highlighting, copy buttons, or Show/Hide, and math, Mermaid diagrams, and the lightbox are not available.
 
-**Language.** The panel's text is currently English only. (The Java AI Chat includes German, French, Italian, Japanese, Spanish, and Chinese; the C++ port keeps its strings in one place so translations can be added later.) The language of the AI's replies depends on your request and the model.
+**Language.** The panel's text follows your system language: English, German, French, Italian, Japanese, Spanish, or Chinese (any other language falls back to English). The AI is also asked to answer in that language ("Responses should be in ..." at the end of the system prompt). Set the environment variable `AICHAT_LANG` (for example `AICHAT_LANG=de`) to choose a language explicitly.
 
 #### Changing Your Document
 

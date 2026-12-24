@@ -10,6 +10,10 @@ on:
       tag:
         description: "Release tag (e.g. 0.9.0)"
         required: true
+      publish:
+        description: "Create/upload the GitHub release (off = build and keep workflow artifacts only)"
+        type: boolean
+        default: true
 
 jobs:
   build-windows:
@@ -168,6 +172,7 @@ jobs:
           path: dist/*.exe
 
       - name: Create release if it does not exist
+        if: github.event_name == 'release' || inputs.publish
         shell: powershell
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -184,6 +189,7 @@ jobs:
           exit 0
 
       - name: Upload installer to release
+        if: github.event_name == 'release' || inputs.publish
         shell: powershell
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -193,6 +199,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Note Windows arm64 in the release notes
+        if: github.event_name == 'release' || inputs.publish
         shell: powershell
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
