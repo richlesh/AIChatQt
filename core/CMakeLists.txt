@@ -2,34 +2,83 @@
 find_package(Qt6 REQUIRED COMPONENTS Core Network)
 
 include(FetchContent)
-set(CMAKE_POLICY_VERSION_MINIMUM 3.5)   # yaml-cpp 0.8.0 declares an old minimum; CMake 4 rejects it
-set(YAML_CPP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(YAML_CPP_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
-set(YAML_CPP_BUILD_CONTRIB OFF CACHE BOOL "" FORCE)
-set(YAML_CPP_INSTALL OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(yaml-cpp GIT_REPOSITORY https://github.com/jbeder/yaml-cpp.git GIT_TAG 0.8.0)
-FetchContent_MakeAvailable(yaml-cpp)
+include(GNUInstallDirs)
+
+# Third-party dependencies. Their option variables are set only while they are configured and
+# restored afterwards, so a host that uses the same libraries sees no change.
+option(AICHATQT_USE_SYSTEM_YAML_CPP "Use an installed yaml-cpp (find_package) instead of fetching it" OFF)
+
+macro(_aichat_push_opt name value)
+  if(DEFINED CACHE{${name}})
+    set(_aichat_saved_${name} "${${name}}")
+    set(_aichat_had_${name} TRUE)
+  else()
+    set(_aichat_had_${name} FALSE)
+  endif()
+  set(${name} ${value} CACHE BOOL "" FORCE)
+  list(APPEND _aichat_pushed ${name})
+endmacro()
+macro(_aichat_pop_opts)
+  foreach(_n ${_aichat_pushed})
+    if(_aichat_had_${_n})
+      set(${_n} "${_aichat_saved_${_n}}" CACHE BOOL "" FORCE)
+    else()
+      unset(${_n} CACHE)
+    endif()
+  endforeach()
+  set(_aichat_pushed "")
+endmacro()
+
+set(AICHAT_BUNDLED_DEPS "")   # targets of fetched deps, installed with the libraries
+if(AICHATQT_USE_SYSTEM_YAML_CPP)
+  find_package(yaml-cpp REQUIRED)
+  if(NOT TARGET yaml-cpp::yaml-cpp AND TARGET yaml-cpp)
+    add_library(yaml-cpp::yaml-cpp ALIAS yaml-cpp)   # yaml-cpp < 0.8 exports "yaml-cpp" only
+  endif()
+elseif(NOT TARGET yaml-cpp::yaml-cpp)
+  set(_aichat_saved_policy_min "${CMAKE_POLICY_VERSION_MINIMUM}")
+  set(CMAKE_POLICY_VERSION_MINIMUM 3.5)   # yaml-cpp 0.8.0 declares an old minimum; CMake 4 rejects it
+  _aichat_push_opt(YAML_CPP_BUILD_TESTS OFF)
+  _aichat_push_opt(YAML_CPP_BUILD_TOOLS OFF)
+  _aichat_push_opt(YAML_CPP_BUILD_CONTRIB OFF)
+  _aichat_push_opt(YAML_CPP_INSTALL OFF)
+  FetchContent_Declare(yaml-cpp GIT_REPOSITORY https://github.com/jbeder/yaml-cpp.git GIT_TAG 0.8.0)
+  FetchContent_MakeAvailable(yaml-cpp)
+  _aichat_pop_opts()
+  set(CMAKE_POLICY_VERSION_MINIMUM "${_aichat_saved_policy_min}")
+  list(APPEND AICHAT_BUNDLED_DEPS yaml-cpp)
+endif()
 
 # cmark-gfm: GFM-capable CommonMark renderer used by ChatHtmlRenderer (Java: commonmark-java 0.24.0 with
 # tables, strikethrough, task lists and autolink). Static, PRIVATE, tests off.
-set(CMARK_TESTS OFF CACHE BOOL "" FORCE)
-set(CMARK_SHARED OFF CACHE BOOL "" FORCE)
-set(CMARK_STATIC ON CACHE BOOL "" FORCE)
-set(CMARK_LIB_FUZZER OFF CACHE BOOL "" FORCE)
-set(CMARK_FUZZ_QUADRATIC OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(cmark-gfm GIT_REPOSITORY https://github.com/github/cmark-gfm.git GIT_TAG 0.29.0.gfm.13)
-set(_aichat_saved_build_type "${CMAKE_BUILD_TYPE}")
-FetchContent_MakeAvailable(cmark-gfm)
-if(NOT _aichat_saved_build_type)
-  unset(CMAKE_BUILD_TYPE CACHE)   # cmark-gfm forces "Release" into the cache when none is set; do not leak that
-endif()
-foreach(_t libcmark-gfm_static libcmark-gfm-extensions_static)
-  if(MSVC)
-    target_compile_options(${_t} PRIVATE /w)      # third-party code: no warnings
-  else()
-    target_compile_options(${_t} PRIVATE -w)
+if(NOT TARGET libcmark-gfm_static)
+  set(_aichat_saved_policy_min "${CMAKE_POLICY_VERSION_MINIMUM}")
+  set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+  _aichat_push_opt(CMARK_TESTS OFF)
+  _aichat_push_opt(CMARK_SHARED OFF)
+  _aichat_push_opt(CMARK_STATIC ON)
+  _aichat_push_opt(CMARK_LIB_FUZZER OFF)
+  _aichat_push_opt(CMARK_FUZZ_QUADRATIC OFF)
+  FetchContent_Declare(cmark-gfm GIT_REPOSITORY https://github.com/github/cmark-gfm.git GIT_TAG 0.29.0.gfm.13)
+  set(_aichat_saved_build_type "${CMAKE_BUILD_TYPE}")
+  FetchContent_MakeAvailable(cmark-gfm)
+  if(NOT _aichat_saved_build_type)
+    unset(CMAKE_BUILD_TYPE CACHE)   # cmark-gfm forces "Release" into the cache when none is set; do not leak that
   endif()
-endforeach()
+  _aichat_pop_opts()
+  set(CMAKE_POLICY_VERSION_MINIMUM "${_aichat_saved_policy_min}")
+  # cmark-gfm installs itself (library, headers, cmark-gfm program) unconditionally: keep that out of
+  # the host's `cmake --install`. Our own install() below ships the two static libraries.
+  set_property(DIRECTORY ${cmark-gfm_SOURCE_DIR} PROPERTY EXCLUDE_FROM_ALL ON)
+  foreach(_t libcmark-gfm_static libcmark-gfm-extensions_static)
+    if(MSVC)
+      target_compile_options(${_t} PRIVATE /w)      # third-party code: no warnings
+    else()
+      target_compile_options(${_t} PRIVATE -w)
+    endif()
+  endforeach()
+  list(APPEND AICHAT_BUNDLED_DEPS libcmark-gfm_static libcmark-gfm-extensions_static)
+endif()
 
 # Sources and resources are globbed so parallel work on different files never touches this file.
 file(GLOB AICHAT_CORE_SOURCES CONFIGURE_DEPENDS src/*.cpp)
@@ -37,17 +86,30 @@ file(GLOB AICHAT_CORE_HEADERS CONFIGURE_DEPENDS include/aichat/*.h)
 file(GLOB AICHAT_CORE_QRC CONFIGURE_DEPENDS resources/*.qrc)
 
 add_library(aichat-core STATIC ${AICHAT_CORE_SOURCES} ${AICHAT_CORE_HEADERS} ${AICHAT_CORE_QRC})
-target_include_directories(aichat-core PUBLIC include)
+add_library(AIChatQt::core ALIAS aichat-core)
+target_include_directories(aichat-core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(aichat-core PUBLIC Qt6::Core Qt6::Network PRIVATE yaml-cpp::yaml-cpp libcmark-gfm-extensions_static libcmark-gfm_static)
 # cmark-gfm ships no usable include-dir usage requirements; add them as SYSTEM so its headers stay warning-free.
 target_include_directories(aichat-core SYSTEM PRIVATE
-  ${cmark-gfm_SOURCE_DIR}/src ${cmark-gfm_BINARY_DIR}/src
-  ${cmark-gfm_SOURCE_DIR}/extensions ${cmark-gfm_BINARY_DIR}/extensions)
+  $<BUILD_INTERFACE:${cmark-gfm_SOURCE_DIR}/src> $<BUILD_INTERFACE:${cmark-gfm_BINARY_DIR}/src>
+  $<BUILD_INTERFACE:${cmark-gfm_SOURCE_DIR}/extensions> $<BUILD_INTERFACE:${cmark-gfm_BINARY_DIR}/extensions>)
 target_compile_definitions(aichat-core PRIVATE CMARK_GFM_STATIC_DEFINE CMARK_GFM_EXTENSIONS_STATIC_DEFINE)
 if(MSVC)
   target_compile_options(aichat-core PRIVATE /W4 /permissive-)
 else()
   target_compile_options(aichat-core PRIVATE -Wall -Wextra)
+endif()
+
+# Install: the static library, its public headers, and the bundled static deps it links PRIVATE
+# (a static library's private link dependencies still have to be present for its consumers).
+if(AICHATQT_INSTALL)
+  foreach(_d ${AICHAT_BUNDLED_DEPS})
+    set_target_properties(${_d} PROPERTIES EXPORT_NAME aichat_${_d})
+  endforeach()
+  set_target_properties(aichat-core PROPERTIES EXPORT_NAME core)
+  install(TARGETS aichat-core ${AICHAT_BUNDLED_DEPS} EXPORT AIChatQtTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  install(DIRECTORY include/aichat DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h")
 endif()
 
 if(AICHATQT_BUILD_TESTS)
