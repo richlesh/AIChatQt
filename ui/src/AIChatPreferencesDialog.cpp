@@ -2,6 +2,7 @@
 #include "aichat/ui/AIChatPreferencesDialog.h"
 
 #include "aichat/GenericVendorConfig.h"
+#include "aichat/HttpClient.h"
 #include "aichat/LLMClientFactory.h"
 #include "aichat/VendorRegistry.h"
 #include "aichat/ui/ColorSwatchButton.h"
@@ -20,6 +21,8 @@
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QUrl>
 #include <QThread>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -89,15 +92,47 @@ QStringList sortedCaseInsensitive(QStringList list) {
     return list;
 }
 
-/// Default model fetch: GenericVendorConfig for "Generic", otherwise the vendor's LLMClient.
+/// Default model fetch, as AIChatPreferencesDialog.java does it: GenericVendorConfig for
+/// "Generic"; otherwise GET <baseUrl>/models (Perplexity: /v1/models, ids with a "vendor/"
+/// prefix are shortened), Anthropic auth headers or a Bearer key, and every "id" in the body.
 QStringList defaultFetch(const Preferences &prefs) {
     try {
-        if (prefs.llmVendor == QLatin1String(VendorRegistry::kGeneric)) {
+        const QString vendor = prefs.llmVendor;
+        if (vendor == QLatin1String(VendorRegistry::kGeneric)) {
             GenericVendorConfig config;
             return config.fetchModels(prefs.llmApiKey);
         }
-        const auto client = LLMClientFactory::create(prefs);
-        return client ? client->listModels() : QStringList();
+        const auto info = VendorRegistry::vendor(vendor);
+        QString baseUrl = info ? info->baseUrl : QString();
+        if (vendor == QLatin1String(VendorRegistry::kGenericOpenAI)) {
+            baseUrl = prefs.llmEndpoint.trimmed();
+            if (baseUrl.endsWith(QLatin1Char('/'))) baseUrl.chop(1);
+        }
+        if (baseUrl.isEmpty()) return {};
+        const bool perplexity = vendor == QLatin1String("Perplexity");
+        HttpRequest req;
+        req.method = QStringLiteral("GET");
+        req.url = QUrl(baseUrl + (perplexity ? QStringLiteral("/v1/models") : QStringLiteral("/models")));
+        req.timeoutMs = 30000;
+        req.headers.append(qMakePair(QByteArray("Content-Type"), QByteArray("application/json")));
+        const QString key = prefs.llmApiKey;
+        if (vendor == QLatin1String("Anthropic")) {
+            req.headers.append(qMakePair(QByteArray("x-api-key"), QByteArray(key.toUtf8())));
+            req.headers.append(qMakePair(QByteArray("anthropic-version"), QByteArray("2023-06-01")));
+        } else if (!key.isEmpty()) {
+            req.headers.append(qMakePair(QByteArray("Authorization"), QByteArray("Bearer " + key.toUtf8())));
+        }
+        const HttpResponse resp = makeDefaultHttpClient()->send(req);
+        if (!resp.error.isEmpty()) return {};  // Java: leave the combo empty on failure
+        QStringList models;
+        static const QRegularExpression idRe(QStringLiteral("\"id\"\\s*:\\s*\"([^\"]+)\""));
+        auto it = idRe.globalMatch(QString::fromUtf8(resp.body));
+        while (it.hasNext()) {
+            QString id = it.next().captured(1);
+            if (perplexity && id.contains(QLatin1Char('/'))) id = id.mid(id.indexOf(QLatin1Char('/')) + 1);
+            models << id;
+        }
+        return models;
     } catch (...) {
         return {};
     }
