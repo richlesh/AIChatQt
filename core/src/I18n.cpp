@@ -6,6 +6,10 @@
 #include <QTranslator>
 #include <memory>
 
+// The .qm files are compiled into this static library by rcc (resource name aichat_i18n).
+// Q_INIT_RESOURCE must be used outside any namespace.
+static void aichatInitI18nResources() { Q_INIT_RESOURCE(aichat_i18n); }
+
 namespace aichat {
 
 namespace {
@@ -33,6 +37,11 @@ QString languageCode(const QLocale &locale) {
     return locale.name().section(QLatin1Char('_'), 0, 0).toLower();
 }
 
+void initI18nResources() {
+    static const bool done = [] { aichatInitI18nResources(); return true; }();
+    (void)done;
+}
+
 bool installLocked(const QLocale &locale) {
     State &s = state();
     if (s.translator) {
@@ -43,6 +52,7 @@ bool installLocked(const QLocale &locale) {
     s.language = QStringLiteral("en");
     const QString lang = languageCode(locale);
     if (!languages().contains(lang)) return false;
+    initI18nResources();
     auto t = std::make_unique<QTranslator>();
     if (!t->load(QStringLiteral(":/aichat/i18n/aichat_%1.qm").arg(lang))) return false;
     QCoreApplication::installTranslator(t.get());

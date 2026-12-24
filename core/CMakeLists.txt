@@ -95,7 +95,24 @@ target_link_libraries(aichat-core PUBLIC Qt6::Core Qt6::Network PRIVATE yaml-cpp
 find_package(Qt6 REQUIRED COMPONENTS LinguistTools)
 file(GLOB AICHAT_TS_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../translations/aichat_*.ts)
 qt_add_lrelease(aichat-core TS_FILES ${AICHAT_TS_FILES} QM_FILES_OUTPUT_VARIABLE AICHAT_QM_FILES)
-qt_add_resources(aichat-core aichat_i18n PREFIX "/aichat/i18n" BASE "${CMAKE_CURRENT_BINARY_DIR}" OUTPUT_TARGETS AICHAT_I18N_RES_TARGETS FILES ${AICHAT_QM_FILES})
+# Embed the .qm files with a plain rcc step compiled into aichat-core itself. (qt_add_resources on a
+# static library creates an object library whose export breaks find_package(AIChatQt) consumers.)
+set(_aichat_i18n_qrc "${CMAKE_CURRENT_BINARY_DIR}/aichat_i18n.qrc")
+set(_aichat_i18n_xml "<RCC>\n  <qresource prefix=\"/aichat/i18n\">\n")
+foreach(_qm ${AICHAT_QM_FILES})
+  get_filename_component(_qm_name "${_qm}" NAME)
+  string(APPEND _aichat_i18n_xml "    <file alias=\"${_qm_name}\">${_qm}</file>\n")
+endforeach()
+string(APPEND _aichat_i18n_xml "  </qresource>\n</RCC>\n")
+file(GENERATE OUTPUT "${_aichat_i18n_qrc}" CONTENT "${_aichat_i18n_xml}")
+set(_aichat_i18n_cpp "${CMAKE_CURRENT_BINARY_DIR}/qrc_aichat_i18n.cpp")
+add_custom_command(OUTPUT "${_aichat_i18n_cpp}"
+  COMMAND Qt6::rcc --name aichat_i18n --output "${_aichat_i18n_cpp}" "${_aichat_i18n_qrc}"
+  DEPENDS ${AICHAT_QM_FILES} "${_aichat_i18n_qrc}"
+  COMMENT "Embedding AIChat translations"
+  VERBATIM)
+set_source_files_properties("${_aichat_i18n_cpp}" PROPERTIES SKIP_AUTOGEN ON GENERATED ON)
+target_sources(aichat-core PRIVATE "${_aichat_i18n_cpp}")
 set(AICHAT_TS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../translations")
 
 # cmark-gfm ships no usable include-dir usage requirements; add them as SYSTEM so its headers stay warning-free.
@@ -116,7 +133,7 @@ if(AICHATQT_INSTALL)
     set_target_properties(${_d} PROPERTIES EXPORT_NAME aichat_${_d})
   endforeach()
   set_target_properties(aichat-core PROPERTIES EXPORT_NAME core)
-  install(TARGETS aichat-core ${AICHAT_BUNDLED_DEPS} ${AICHAT_I18N_RES_TARGETS} EXPORT AIChatQtTargets
+  install(TARGETS aichat-core ${AICHAT_BUNDLED_DEPS} EXPORT AIChatQtTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
   install(DIRECTORY include/aichat DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h")
 endif()
