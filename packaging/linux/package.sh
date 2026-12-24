@@ -2,7 +2,7 @@
 # Build the .deb and .rpm for AIChatQt from an already built binary.
 # Usage: package.sh <version> <x64|arm64> <path-to-AIChatQt-binary> <output-dir>
 set -euo pipefail
-VERSION="$1"; ARCH="$2"; BIN="$3"; OUT="$4"
+VERSION="$1"; ARCH="$2"; BIN="$(cd "$(dirname "$3")" && pwd)/$(basename "$3")"; OUT="$4"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ICON="$HERE/../icons/aichatqt_256.png"
 if [ "$ARCH" = arm64 ]; then DEB_ARCH=arm64; RPM_ARCH=aarch64; else DEB_ARCH=amd64; RPM_ARCH=x86_64; fi
@@ -23,8 +23,12 @@ stage "$PKG"
 mkdir -p "$PKG/DEBIAN"
 # Library dependencies from the binary itself (handles Ubuntu's t64 package names),
 # plus the packages Qt loads at run time and ldd cannot see.
-mkdir -p "$WORK/debian" && : > "$WORK/debian/control"
-SHLIBS="$(cd "$WORK" && dpkg-shlibdeps -O -e"$BIN" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')"
+# dpkg-shlibdeps needs a debian/control with a source and a binary stanza.
+mkdir -p "$WORK/debian"
+printf 'Source: aichatqt\n\nPackage: aichatqt\nArchitecture: any\n' > "$WORK/debian/control"
+SHLIBS="$(cd "$WORK" && dpkg-shlibdeps -O -e"$BIN" | sed -n 's/^shlibs:Depends=//p')" || {
+  echo "::error::dpkg-shlibdeps failed for $BIN" >&2; exit 1; }
+[ -n "$SHLIBS" ] || { echo "::error::dpkg-shlibdeps found no library dependencies" >&2; exit 1; }
 DEPENDS="${SHLIBS:+$SHLIBS, }libqt6webenginecore6-bin, libqt6webchannel6, libqt6positioning6"
 sed -e "s/@VERSION@/$VERSION/" -e "s/@DEB_ARCH@/$DEB_ARCH/" -e "s/@DEPENDS@/$DEPENDS/" \
   "$HERE/control.in" > "$PKG/DEBIAN/control"
