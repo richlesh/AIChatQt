@@ -88,6 +88,109 @@ private slots:
     }
 #endif
 
+#ifdef Q_OS_WIN
+    static QString nat(const QString &p) { return QDir::toNativeSeparators(p); }
+
+    void winNativeSeparatorsAndCaseInsensitiveRoot() {
+        PathSandbox sb(work, home);
+        QVERIFY(sb.resolve(nat(work + "/a.txt")).ok);
+        QVERIFY(sb.resolve("sub\\dir\\new.txt").ok);
+        QVERIFY(sb.resolve(nat(work).toUpper() + "\\A.TXT").ok);
+        QVERIFY(!sb.resolve("..\\outside\\secret.txt").ok);
+        QVERIFY(!sb.resolve("sub\\..\\..\\outside").ok);
+        QVERIFY(!sb.resolve(nat(outside + "/secret.txt")).ok);
+    }
+
+    void winDriveRelativeAndStreamsRefused() {
+        PathSandbox sb(work, home);
+        for (const char *p : {"C:foo", "C:", "D:foo.txt", "a.txt:stream", "a.txt:stream:$DATA", "sub\\a.txt:s",
+                              "\\\\?\\C:\\Windows", "\\\\.\\C:\\Windows", "\\\\?\\GLOBALROOT\\Device"}) {
+            auto r = sb.resolve(QString::fromLatin1(p));
+            QVERIFY2(!r.ok, p);
+        }
+        auto r = sb.resolve("a.txt:stream");
+        QVERIFY(r.error.contains("is outside the working folder"));
+        QVERIFY(sb.resolve(nat(work + "/a.txt")).ok);
+    }
+
+    void winOtherDriveAndUncRefused() {
+        PathSandbox sb(work, home);
+        const QString workDrive = QFileInfo(work).canonicalFilePath().left(1).toUpper();
+        const QString other = workDrive == "D" ? "E" : "D";
+        QVERIFY(!sb.resolve(other + ":\\secret.txt").ok);
+        QVERIFY(!sb.resolve(other + ":/secret.txt").ok);
+        QVERIFY(!sb.resolve("\\\\server\\share\\file.txt").ok);
+        QVERIFY(!sb.resolve("//server/share/file.txt").ok);
+        QVERIFY(!sb.resolve("\\\\127.0.0.1\\c$\\Windows").ok);
+        QVERIFY(!sb.resolve("C:\\Windows").ok);   // exists, outside the folder
+    }
+
+    void winProtectedFoldersCaseInsensitive() {
+        PathSandbox sb(home, home);
+        auto r = sb.resolve(".SSH\\id_rsa");
+        QVERIFY(!r.ok);
+        QVERIFY(r.error.contains("protected folder"));
+        QVERIFY(!sb.resolve(".Ssh").ok);
+        QVERIFY(!sb.resolve(".CONFIG\\GlowingCat\\prefs.yaml").ok);
+        QVERIFY(!sb.resolve(".AWS\\credentials").ok);
+        QVERIFY(!sb.resolve(".GnuPG").ok);
+        QVERIFY(!sb.resolve(nat(home).toUpper() + "\\.SSH\\id_rsa").ok);
+        QVERIFY(!sb.resolve(nat(home).toLower() + "\\.ssh\\id_rsa").ok);
+        QVERIFY(sb.resolve("ok.txt").ok);
+        PathSandbox sb2(home, nat(home).toUpper());
+        QVERIFY(!sb2.resolve(".ssh\\id_rsa").ok);
+    }
+
+    void winJunctionEscapeRefused() {
+        const QString jn = work + "/jn";
+        QProcess mk;
+        mk.start("cmd.exe", {"/c", "mklink", "/J", nat(jn), nat(outside)});
+        QVERIFY(mk.waitForFinished(20000));
+        QVERIFY2(mk.exitCode() == 0, qPrintable(QString::fromLocal8Bit(mk.readAll())));
+        PathSandbox sb(work, home);
+        QVERIFY(!sb.resolve("jn\\secret.txt").ok);
+        QVERIFY(!sb.resolve("jn").ok);
+        QVERIFY(!sb.resolve("jn\\newfile.txt").ok);
+        QVERIFY(!sb.resolve(nat(jn) + "\\secret.txt").ok);
+        // a junction that stays inside the folder is fine
+        const QString inner = work + "/inner";
+        QDir().mkpath(inner);
+        const QString jn2 = work + "/jn2";
+        QProcess mk2;
+        mk2.start("cmd.exe", {"/c", "mklink", "/J", nat(jn2), nat(inner)});
+        QVERIFY(mk2.waitForFinished(20000));
+        QVERIFY(mk2.exitCode() == 0);
+        QVERIFY(sb.resolve("jn2\\x.txt").ok);
+        QProcess::execute("cmd.exe", {"/c", "rmdir", nat(jn)});   // removes the junction, not the target
+        QProcess::execute("cmd.exe", {"/c", "rmdir", nat(jn2)});
+        QVERIFY(QFileInfo::exists(outside + "/secret.txt"));
+    }
+
+    void winJunctionToProtectedFolderRefused() {
+        const QString jn = work + "/protjn";
+        QProcess mk;
+        mk.start("cmd.exe", {"/c", "mklink", "/J", nat(jn), nat(home + "/.ssh")});
+        QVERIFY(mk.waitForFinished(20000));
+        QVERIFY(mk.exitCode() == 0);
+        PathSandbox sb(work, home);
+        QVERIFY(!sb.resolve("protjn\\id_rsa").ok);
+        QProcess::execute("cmd.exe", {"/c", "rmdir", nat(jn)});
+    }
+
+    void winTrailingDotsAndSpaces() {
+        PathSandbox sb(work, home);
+        // Win32 strips trailing dots/spaces: whatever the sandbox decides, an accepted path must be inside.
+        for (const char *p : {"a.txt.", "a.txt ", "a.txt. .", "sub./x.txt", "sub /x.txt", ".. /outside/secret.txt"}) {
+            auto r = sb.resolve(QString::fromLatin1(p));
+            if (r.ok) QVERIFY2(PathSandbox::isInside(r.path, sb.root()), p);
+        }
+        QVERIFY(!sb.resolve("../outside/secret.txt.").ok);
+        QVERIFY(!sb.resolve("../outside/secret.txt ").ok);
+        QVERIFY(!sb.resolve("..\\outside\\secret.txt...").ok);
+        QVERIFY(!sb.resolve("sub./../../outside/secret.txt").ok);
+    }
+#endif
+
     void protectedFoldersRefusedEvenWhenWorkingDirIsHome() {
         PathSandbox sb(home, home);
         QVERIFY(sb.resolve("ok.txt").ok);
