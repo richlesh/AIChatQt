@@ -4,7 +4,9 @@
 //   aichat-app --selftest   shows the window, waits for the chat page, checks window.javaBridge, exits.
 #include "aichat/ChatModel.h"
 #include "aichat/GenericVendorConfig.h"
+#include "aichat/Preferences.h"
 #include "aichat/ui/AIChatPanel.h"
+#include "aichat/ui/AIChatPreferencesDialog.h"
 #include "aichat/ui/UiStrings.h"
 
 #include <QAction>
@@ -55,11 +57,25 @@ public:
         dock->setTitleBarWidget(new QWidget);
         dock->setWidget(m_panel);
         addDockWidget(Qt::RightDockWidgetArea, dock);
+
+        QMenu *help = menuBar()->addMenu(strings::appHelp());
+        QAction *toggle = help->addAction(strings::appAiAssistant());
+        toggle->setCheckable(true);
+        toggle->setChecked(true);
+        connect(toggle, &QAction::toggled, dock, &QWidget::setVisible);
+        help->addAction(strings::appAiSettings(), this, [this]() { openAiSettings(); });
     }
 
     AIChatPanel *panel() const { return m_panel; }
 
 private:
+    void openAiSettings() {
+        AIChatPreferencesDialog dlg(Preferences::load(), nullptr, this);
+        if (dlg.exec() == QDialog::Accepted) {
+            m_panel->refreshPreferences();  // reloads the saved preferences, resets the client, updates fonts
+            m_panel->updateFont();
+        }
+    }
     void open() {
         const QString path = QFileDialog::getOpenFileName(this);
         if (path.isEmpty()) return;
