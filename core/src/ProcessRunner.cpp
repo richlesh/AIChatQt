@@ -47,7 +47,9 @@ ProcessRunner::Result ProcessRunner::run(const QString &command, const QString &
     proc.setProgram("cmd.exe");
     proc.setNativeArguments("/c " + command);
 #else
-    proc.setProgram("/bin/sh");
+    // Java: $SHELL -c command, falling back to /bin/sh when SHELL is unset or blank.
+    const QString shell = qEnvironmentVariable("SHELL");
+    proc.setProgram(shell.trimmed().isEmpty() ? QStringLiteral("/bin/sh") : shell);
     proc.setArguments({"-c", command});
     proc.setChildProcessModifier([]() { ::setsid(); });  // own process group, killable as a tree
 #endif

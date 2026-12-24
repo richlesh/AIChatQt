@@ -2,6 +2,9 @@
 #include "MockHttpServer.h"
 #include "aichat/HttpClient.h"
 
+#include <QElapsedTimer>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QtTest>
 #include <thread>
 
@@ -64,6 +67,97 @@ private slots:
         HttpResponse r = makeDefaultHttpClient()->send(req(s, "/r"));
         QCOMPARE(r.status, 302);
         QCOMPARE(s.requests().size(), 1);
+    }
+    void followRedirectsFollowsChainAndStaysOffByDefault() {
+        MockHttpServer s;
+        s.setHandler([](const MockRequest &q) {
+            if (q.path == "/a") return MockReply{301, "", {{"Location", "/b"}}};
+            if (q.path == "/b") return MockReply{307, "", {{"Location", "/c"}}};
+            return MockReply{200, "final", {}};
+        });
+        HttpRequest r = req(s, "/a");
+        r.followRedirects = true;
+        HttpResponse resp = makeDefaultHttpClient()->send(r);
+        QCOMPARE(resp.status, 200);
+        QCOMPARE(resp.body, QByteArray("final"));
+        QCOMPARE(s.requests().size(), 3);
+        r.followRedirects = false;
+        QCOMPARE(makeDefaultHttpClient()->send(r).status, 301);
+    }
+    void followRedirectsAllowsFiveHopsAndFailsOnMore() {
+        MockHttpServer s;
+        s.setHandler([](const MockRequest &q) {
+            const int n = q.path.mid(1).toInt();
+            if (n < 100) return MockReply{302, "", {{"Location", "/" + QByteArray::number(n + 1)}}};
+            return MockReply{200, "end", {}};
+        });
+        // five redirects (six requests) succeed, like Java's limit of 5
+        HttpRequest ok = req(s, "/95");
+        ok.followRedirects = true;
+        QCOMPARE(makeDefaultHttpClient()->send(ok).status, 200);
+        HttpRequest many = req(s, "/0");
+        many.followRedirects = true;
+        HttpResponse resp = makeDefaultHttpClient()->send(many);
+        QCOMPARE(resp.status, 0);
+        QVERIFY2(resp.error.contains("Too many redirects"), qPrintable(resp.error));
+    }
+    void bodyCapKeepsFirstBytesWithoutError() {
+        MockHttpServer s;
+        const QByteArray big(5 * 1024 * 1024, 'x');
+        s.setHandler([&](const MockRequest &) { return MockReply{200, big, {}}; });
+        HttpRequest r = req(s, "/big");
+        r.maxBodyBytes = 1024 * 1024;
+        HttpResponse resp = makeDefaultHttpClient()->send(r);
+        QCOMPARE(resp.status, 200);
+        QVERIFY2(resp.error.isEmpty(), qPrintable(resp.error));
+        QCOMPARE(resp.body.size(), qsizetype(1024 * 1024));
+        QVERIFY(resp.body == QByteArray(1024 * 1024, 'x'));
+        // a body below the cap is untouched
+        r.maxBodyBytes = 10 * 1024 * 1024;
+        QCOMPARE(makeDefaultHttpClient()->send(r).body.size(), big.size());
+    }
+    void connectTimeoutDoesNotLimitWaitingForResponse() {
+        // The server accepts and receives the request but never answers: the connect timer must not
+        // fire (Java connectTimeout only covers connecting); the total timeout ends the call.
+        MockHttpServer s;
+        s.setHandler([](const MockRequest &) { MockReply r; r.hang = true; return r; });
+        HttpRequest r = req(s, "/slow");
+        r.connectTimeoutMs = 200;
+        r.timeoutMs = 1200;
+        QElapsedTimer t; t.start();
+        HttpResponse resp = makeDefaultHttpClient()->send(r);
+        QVERIFY2(resp.error == "request timed out", qPrintable(resp.error));
+        QVERIFY(t.elapsed() >= 1000);
+    }
+    void connectTimeoutAbortsUnreachableHost() {
+        // 10.255.255.1 is a blackhole on most networks. If the OS answers immediately (no route /
+        // refused) a connect timeout cannot be observed here: skip.
+        HttpRequest r;
+        r.url = QUrl("http://10.255.255.1:81/");
+        r.connectTimeoutMs = 400;
+        r.timeoutMs = 10000;
+        QElapsedTimer t; t.start();
+        HttpResponse resp = makeDefaultHttpClient()->send(r);
+        QCOMPARE(resp.status, 0);
+        if (resp.error != "HTTP connect timed out") QSKIP(qPrintable("blackhole not available here: " + resp.error));
+        QVERIFY(t.elapsed() < 5000);
+    }
+    void truncatedBodyIsTransportError() {
+        QTcpServer srv;
+        QVERIFY(srv.listen(QHostAddress::LocalHost, 0));
+        QObject::connect(&srv, &QTcpServer::newConnection, &srv, [&] {
+            QTcpSocket *c = srv.nextPendingConnection();
+            QObject::connect(c, &QTcpSocket::readyRead, c, [c] {
+                c->readAll();
+                c->write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nshort");
+                c->disconnectFromHost();
+            });
+        });
+        HttpRequest r;
+        r.url = QUrl(QString("http://127.0.0.1:%1/").arg(srv.serverPort()));
+        r.timeoutMs = 5000;
+        HttpResponse resp = makeDefaultHttpClient()->send(r);
+        QVERIFY(!resp.error.isEmpty());
     }
     void connectionRefusedIsTransportError() {
         quint16 port;
