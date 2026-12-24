@@ -81,11 +81,9 @@ void download(QWidget *parent, const QString &url, const QString &target) {
     });
     QObject::connect(reply, &QNetworkReply::finished, reply, [reply, file, nam, failed, fail]() {
         QString err = *failed;
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (err.isEmpty() && status > 0 && status / 100 != 2) err = QStringLiteral("HTTP %1").arg(status);
         if (err.isEmpty() && reply->error() != QNetworkReply::NoError) err = reply->errorString();
-        if (err.isEmpty()) {
-            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            if (status / 100 != 2) err = QStringLiteral("HTTP %1").arg(status);
-        }
         if (err.isEmpty()) {
             file->write(reply->readAll());
             if (!file->commit()) err = file->errorString();

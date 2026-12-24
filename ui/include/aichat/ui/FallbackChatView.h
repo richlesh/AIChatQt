@@ -21,7 +21,7 @@ class FallbackChatView : public QScrollArea {
 public:
     explicit FallbackChatView(QWidget *parent = nullptr);
 
-    void render(const QList<ChatEntry> &entries, bool busy, const QFont &chatFont, const QFont &codeFont,
+    void render(const QList<ChatEntry> &entries, bool thinking, const QFont &chatFont, const QFont &codeFont,
                 bool scrollToBottom = true);
 
 signals:

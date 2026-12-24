@@ -41,7 +41,6 @@ QString diffErrorRetry(const QString &message) {
     return tr("Failed to apply diff: %1. Try asking the AI to regenerate the changes.", message);
 }
 QString updatedSource() { return tr("Updated the source code."); }
-QString proposedChanges() { return tr("Here are the proposed changes. Review and accept or reject."); }
 QString folder(const QString &dir) { return tr("Folder: %1", dir); }
 QString folderNone() { return tr("Folder: none (save the document or click Set Directory)"); }
 QString statusDoc(const QString &n) { return tr("Document: %1 bytes", n); }
@@ -163,6 +162,7 @@ struct ChatSession::Impl {
     QString workDirOverride;
     int promptCount = 0;
     bool busy = false;
+    bool thinking = false;
     bool indexing = false;
     std::atomic<int> ragBytes{0};
     std::atomic_bool toolsUnsupported{false};
@@ -183,10 +183,23 @@ struct ChatSession::Impl {
         e.markdown = text;
         addEntry(e);
     }
+    bool thinkingNow() const {
+        if (!busy) return false;
+        for (const ChatEntry &e : entries)
+            if (e.isTool() && e.toolState == ToolState::Pending) return false;  // Java: pulsing = !ask
+        return true;
+    }
+    void updateThinking() {
+        const bool t = thinkingNow();
+        if (t == thinking) return;
+        thinking = t;
+        emit q->thinkingChanged(t);
+    }
     void setBusy(bool b) {
         if (busy == b) return;
         busy = b;
         emit q->busyChanged(b);
+        updateThinking();
     }
     void post(std::function<void()> fn) {
         QMetaObject::invokeMethod(q, std::move(fn), Qt::QueuedConnection);
@@ -302,6 +315,7 @@ ChatSession::~ChatSession() {
 
 const QList<ChatEntry> &ChatSession::entries() const { return d->entries; }
 bool ChatSession::isBusy() const { return d->busy; }
+bool ChatSession::isThinking() const { return d->thinkingNow(); }
 bool ChatSession::isIndexing() const { return d->indexing; }
 std::shared_ptr<Preferences> ChatSession::preferences() const { return d->prefs; }
 
@@ -376,7 +390,7 @@ void ChatSession::Impl::startRequest(const std::shared_ptr<Request> &req, const 
         } catch (const std::exception &e) {
             addAssistant(Msg::errorEntry(errorTypeName(&e), errorMessage(&e)));
             current.reset();
-            emit q->entriesChanged(true);
+            emit q->entriesChanged(false);
             return;
         }
     }
@@ -391,7 +405,7 @@ void ChatSession::Impl::startRequest(const std::shared_ptr<Request> &req, const 
     QList<ChatMessage> outbound = history;
 
     setBusy(true);
-    emit q->entriesChanged(true);
+    emit q->entriesChanged(false);
 
     const Preferences prefsCopy = *prefs;
     const auto retriever = config.retriever;
@@ -432,7 +446,8 @@ void ChatSession::Impl::startRequest(const std::shared_ptr<Request> &req, const 
                     Extra x;
                     x.approval = pa;
                     pa->index = dd->addEntry(card, x);
-                    emit dd->q->entriesChanged(true);
+                    dd->updateThinking();
+                    emit dd->q->entriesChanged(false);
                     if (ask) emit dd->q->toolApprovalNeeded(pa->index);
                 });
                 if (!ask) return ToolDecision::Allow;
@@ -451,7 +466,7 @@ void ChatSession::Impl::startRequest(const std::shared_ptr<Request> &req, const 
                 d->post([dd, rq, t] {
                     if (rq->stale.load()) return;
                     dd->addAssistant(t);
-                    emit dd->q->entriesChanged(true);
+                    emit dd->q->entriesChanged(false);
                 });
             }
             void onToolResult(const ToolCall &, const QString &result, bool denied) override {
@@ -548,15 +563,15 @@ void ChatSession::Impl::startRequest(const std::shared_ptr<Request> &req, const 
                 current.reset();
                 setBusy(false);
                 addAssistant(Msg::errorEntry(type, msg));
-                emit q->entriesChanged(true);
+                emit q->entriesChanged(false);
             });
         } catch (...) {
             post([this, req] {
                 if (req->stale.load()) return;
                 current.reset();
                 setBusy(false);
-                addAssistant(Msg::errorEntry(QStringLiteral("Exception"), QString()));
-                emit q->entriesChanged(true);
+                addAssistant(Msg::errorEntry(QStringLiteral("Exception"), QStringLiteral("null")));
+                emit q->entriesChanged(false);
             });
         }
     });
@@ -577,7 +592,7 @@ void ChatSession::Impl::processResponse(const QString &response, DocumentEditor 
     case detail::ParsedResponse::Kind::Diff: {
         ChatEntry e;
         e.role = QStringLiteral("assistant");
-        e.markdown = p.explanation.isEmpty() ? Msg::proposedChanges() : p.explanation;
+        e.markdown = p.explanation;  // empty: the renderers pick their default text
         e.isApproval = true;
         e.diff = p.diff;
         Extra x;
@@ -593,7 +608,7 @@ void ChatSession::Impl::processResponse(const QString &response, DocumentEditor 
         break;
     }
     }
-    emit q->entriesChanged(true);
+    emit q->entriesChanged(false);
 }
 
 // ---- cancel / clear ---------------------------------------------------------------------
@@ -617,6 +632,7 @@ void ChatSession::cancel() {
         d->extras.removeLast();
     }
     d->setBusy(false);
+    d->updateThinking();
     emit entriesChanged(false);
 }
 
@@ -629,6 +645,7 @@ void ChatSession::clear() {
     d->history.clear();
     d->entries.clear();
     d->extras.clear();
+    d->updateThinking();
     if (auto *gc = dynamic_cast<GenericClient *>(d->client.get())) {
         if (auto cfg = gc->config()) cfg->resetGuid();
     }
@@ -665,6 +682,7 @@ void ChatSession::toolDecision(int index, ToolDecision decision) {
     if (!e.isTool() || e.toolState != ToolState::Pending) return;
     e.toolState = decision == ToolDecision::Deny ? ToolState::Denied : ToolState::Running;
     if (d->extras[index].approval) d->extras[index].approval->decide(decision);
+    d->updateThinking();
     emit entriesChanged(false);
 }
 
@@ -681,7 +699,6 @@ QString ChatSession::copyText(int index) const {
 void ChatSession::setLlmClient(std::shared_ptr<LLMClient> client) { d->client = std::move(client); }
 
 void ChatSession::refreshPreferences() {
-    *d->prefs = Preferences::load();
     d->client.reset();
     d->toolsUnsupported = false;
 }

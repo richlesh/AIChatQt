@@ -243,7 +243,85 @@ private slots:
     void diffWithoutExplanationHasDefaultText() {
         llm->plain = [](const QList<ChatMessage> &) { return QString("```diff\n-doc text\n+x\n```"); };
         send("go");
-        QCOMPARE(session->entries().last().markdown, QString("Here are the proposed changes. Review and accept or reject."));
+        // Java stores the (empty) explanation; each renderer picks its own default text.
+        QVERIFY(session->entries().last().isApproval);
+        QVERIFY(session->entries().last().markdown.isEmpty());
+    }
+
+    void scrollFlagOnlyForUserSend() {
+        const QString work = tmp.filePath("work_scroll");
+        QDir().mkpath(work);
+        editor.path = work + "/doc.txt";
+        make("text", true);
+        llm->agent = [](int step, const QList<AgentMessage> &) -> AgentReply {
+            if (step == 0) return callReply("write_file", R"({"path":"s.txt","content":"x"})");
+            return AgentReply{"final", {}};
+        };
+        QList<bool> flags;
+        connect(session.get(), &ChatSession::entriesChanged, this, [&](bool f) { flags.append(f); });
+        QSignalSpy approval(session.get(), &ChatSession::toolApprovalNeeded);
+        QVERIFY(session->submit("go"));
+        QVERIFY(!flags.isEmpty());
+        QCOMPARE(flags.first(), true);           // the user bubble
+        QTRY_COMPARE(approval.size(), 1);
+        session->toolDecision(approval.at(0).at(0).toInt(), ToolDecision::Allow);
+        QTRY_VERIFY(!session->isBusy());
+        QCOMPARE(session->entries().last().markdown, QString("final"));
+        QVERIFY(flags.size() >= 4);              // user, busy, card, decision, result, answer
+        for (int i = 1; i < flags.size(); ++i) QVERIFY2(!flags[i], qPrintable(QString("entry %1").arg(i)));
+        // error entry
+        flags.clear();
+        llm->tools = false;
+        llm->plain = [](const QList<ChatMessage> &) -> QString { throw LLMError("boom"); };
+        QVERIFY(session->submit("fail"));
+        QTRY_VERIFY(!session->isBusy());
+        QCOMPARE(flags.first(), true);
+        for (int i = 1; i < flags.size(); ++i) QVERIFY(!flags[i]);
+        disconnect(session.get(), &ChatSession::entriesChanged, this, nullptr);
+    }
+
+    void thinkingHiddenWhileToolPending() {
+        const QString work = tmp.filePath("work_think");
+        QDir().mkpath(work);
+        editor.path = work + "/doc.txt";
+        make("text", true);
+        llm->agent = [](int step, const QList<AgentMessage> &) -> AgentReply {
+            if (step == 0) return callReply("write_file", R"({"path":"t.txt","content":"x"})");
+            return AgentReply{"done", {}};
+        };
+        QSignalSpy approval(session.get(), &ChatSession::toolApprovalNeeded);
+        QSignalSpy thinking(session.get(), &ChatSession::thinkingChanged);
+        QVERIFY(!session->isThinking());
+        QVERIFY(session->submit("go"));
+        QVERIFY(session->isBusy());
+        QVERIFY(session->isThinking());
+        QTRY_COMPARE(approval.size(), 1);
+        QVERIFY(session->isBusy());
+        QVERIFY(!session->isThinking());          // card is Pending
+        session->toolDecision(approval.at(0).at(0).toInt(), ToolDecision::Allow);
+        QVERIFY(session->isThinking());           // true again after the decision
+        QTRY_VERIFY(!session->isBusy());
+        QVERIFY(!session->isThinking());
+        QVERIFY(thinking.size() >= 3);            // on, off (pending), on, off
+        QCOMPARE(thinking.last().at(0).toBool(), false);
+    }
+
+    void refreshPreferencesKeepsInMemoryValues() {
+        auto prefs = std::make_shared<Preferences>();
+        ChatSession::Config cfg;
+        cfg.editor = &editor;
+        ChatSession s(cfg, prefs);
+        prefs->llmModel = "in-memory-model-not-on-disk";
+        prefs->aiFontSize = 31;
+        s.refreshPreferences();
+        QCOMPARE(s.preferences()->llmModel, QString("in-memory-model-not-on-disk"));
+        QCOMPARE(s.preferences()->aiFontSize, 31);
+    }
+
+    void errorWithoutMessageSaysNull() {
+        llm->plain = [](const QList<ChatMessage> &) -> QString { throw 42; };
+        send("go");
+        QCOMPARE(session->entries().last().markdown, QString("Error (Exception): null"));
     }
 
     void diffAppliesToScopeDocument() {

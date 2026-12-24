@@ -122,6 +122,8 @@ public:
     QString loadedShellKey;
     bool renderPending = false;
     bool scrollNext = false;
+    bool everLoaded = false;
+    QVBoxLayout *col = nullptr;
     bool dark = false;
     ChatColors hostColors;
     std::function<void()> nag;
@@ -156,6 +158,7 @@ AIChatPanel::AIChatPanel(const Builder &b, QWidget *parent) : QWidget(parent), d
     auto *box = new QGroupBox(strings::title());
     outer->addWidget(box);
     auto *col = new QVBoxLayout(box);
+    d->col = col;
     col->setContentsMargins(4, 4, 4, 4);
     col->setSpacing(2);
 
@@ -187,14 +190,12 @@ AIChatPanel::AIChatPanel(const Builder &b, QWidget *parent) : QWidget(parent), d
 
         connect(d->view, &QWebEngineView::loadStarted, this, [this]() { m_loaded = false; });
         connect(d->view, &QWebEngineView::loadFinished, this, [this](bool ok) { onPageLoadFinished(ok); });
+        // Java falls back to the Swing renderer when the WebView cannot start.
+        connect(d->page, &QWebEnginePage::renderProcessTerminated, this, [this]() { switchToFallback(); });
         col->addWidget(d->view, 1);
         m_usesWebView = true;
     } else {
-        d->fallback = new FallbackChatView;
-        connect(d->fallback, &FallbackChatView::acceptRequested, m_session, &ChatSession::acceptChanges);
-        connect(d->fallback, &FallbackChatView::rejectRequested, m_session, &ChatSession::rejectChanges);
-        connect(d->fallback, &FallbackChatView::toolDecisionRequested, m_session, &ChatSession::toolDecision);
-        connect(d->fallback, &FallbackChatView::cancelRequested, m_session, &ChatSession::cancel);
+        connectFallback();
         col->addWidget(d->fallback, 1);
         m_loaded = true;
     }
@@ -204,7 +205,6 @@ AIChatPanel::AIChatPanel(const Builder &b, QWidget *parent) : QWidget(parent), d
     d->input->setObjectName(QStringLiteral("aichat.input"));
     d->input->setFont(makeFont(prefs->aiFontFamily, prefs->aiFontSize));
     d->input->setLineWrapMode(QPlainTextEdit::WidgetWidth);
-    d->input->setTabChangesFocus(true);
     d->input->setFixedHeight(d->input->fontMetrics().lineSpacing() * 3 + 16);
     d->input->installEventFilter(this);
     d->sendBtn = new QPushButton(strings::send());
@@ -254,7 +254,11 @@ AIChatPanel::AIChatPanel(const Builder &b, QWidget *parent) : QWidget(parent), d
         d->scrollNext = d->scrollNext || scroll;
         renderChat();
     });
-    connect(m_session, &ChatSession::busyChanged, this, [this](bool) { renderChat(); });
+    connect(m_session, &ChatSession::busyChanged, this, [this](bool busy) {
+        d->sendBtn->setEnabled(!busy);   // Java sendBtn.setEnabled(false) while a request runs
+        renderChat();
+    });
+    connect(m_session, &ChatSession::thinkingChanged, this, [this](bool) { renderChat(); });
     connect(m_session, &ChatSession::statusChanged, this, [this]() { d->status->setText(m_session->statusText()); });
     connect(m_session, &ChatSession::indexingChanged, this, [this](bool on) { updateIndexingDialog(on); });
     connect(m_session, &ChatSession::notice, this, [this](const QString &t, const QString &m) { showNotice(t, m); });
@@ -296,10 +300,42 @@ ChatStyle AIChatPanel::currentStyle() const {
     return s;
 }
 
+void AIChatPanel::connectFallback() {
+    d->fallback = new FallbackChatView;
+    connect(d->fallback, &FallbackChatView::acceptRequested, m_session, &ChatSession::acceptChanges);
+    connect(d->fallback, &FallbackChatView::rejectRequested, m_session, &ChatSession::rejectChanges);
+    connect(d->fallback, &FallbackChatView::toolDecisionRequested, m_session, &ChatSession::toolDecision);
+    connect(d->fallback, &FallbackChatView::cancelRequested, m_session, &ChatSession::cancel);
+}
+
+void AIChatPanel::switchToFallback() {
+    if (!d->view) return;
+    QWebEngineView *view = d->view;
+    view->disconnect(this);
+    d->page->disconnect(this);
+    d->view = nullptr;
+    d->page = nullptr;
+    d->bridge = nullptr;
+    d->channel = nullptr;
+    d->loadedShellKey.clear();
+    d->renderPending = false;
+    const int at = d->col->indexOf(view);
+    d->col->removeWidget(view);
+    view->hide();
+    view->deleteLater();
+    connectFallback();
+    d->col->insertWidget(at < 0 ? 0 : at, d->fallback, 1);
+    m_usesWebView = false;
+    m_loaded = true;
+    d->scrollNext = true;
+    renderChat();
+    emit chatPageLoaded();
+}
+
 void AIChatPanel::renderChat() {
     const auto prefs = m_session->preferences();
     if (d->fallback) {
-        d->fallback->render(m_session->entries(), m_session->isBusy(), makeFont(prefs->aiFontFamily, prefs->aiFontSize),
+        d->fallback->render(m_session->entries(), m_session->isThinking(), makeFont(prefs->aiFontFamily, prefs->aiFontSize),
                             makeFont(prefs->aiCodeFontFamily, prefs->aiCodeFontSize), d->scrollNext);
         d->scrollNext = false;
         return;
@@ -309,7 +345,7 @@ void AIChatPanel::renderChat() {
     const QString key = ChatHtmlRenderer::shellKey(style);
     if (key == d->loadedShellKey) {
         if (m_loaded) {
-            const QString script = d->renderer.buildSyncScript(style, m_session->entries(), m_session->isBusy(), d->scrollNext,
+            const QString script = d->renderer.buildSyncScript(style, m_session->entries(), m_session->isThinking(), d->scrollNext,
                                                                d->codeBlockExpanded);
             d->scrollNext = false;
             d->page->runJavaScript(script);
@@ -327,13 +363,19 @@ void AIChatPanel::renderChat() {
 }
 
 void AIChatPanel::onPageLoadFinished(bool ok) {
+    if (!ok) {
+        // The very first load failing means the web view cannot show the chat: use the plain view.
+        // A later failed load is a superseded/cancelled one; the next successful load re-syncs.
+        if (!d->everLoaded) switchToFallback();
+        return;
+    }
+    d->everLoaded = true;
     m_loaded = true;
     d->renderPending = false;
-    Q_UNUSED(ok);
     const ChatStyle style = currentStyle();
     if (d->loadedShellKey == ChatHtmlRenderer::shellKey(style)) {
         // Always bring the page up to date: messages may have changed while it loaded.
-        d->page->runJavaScript(d->renderer.buildSyncScript(style, m_session->entries(), m_session->isBusy(),
+        d->page->runJavaScript(d->renderer.buildSyncScript(style, m_session->entries(), m_session->isThinking(),
                                                            d->scrollNext || !m_session->entries().isEmpty(),
                                                            d->codeBlockExpanded));
         d->scrollNext = false;
@@ -343,7 +385,10 @@ void AIChatPanel::onPageLoadFinished(bool ok) {
 
 void AIChatPanel::send() {
     const QString text = d->input->toPlainText();
-    if (text.trimmed().isEmpty()) return;
+    bool any = false;   // Java trim(): everything <= U+0020 is blank
+    for (const QChar c : text)
+        if (c.unicode() > 0x20) { any = true; break; }
+    if (!any) return;
     DocumentEditor *scope = d->pendingScope;
     d->pendingScope = nullptr;
     if (m_session->submit(text, scope)) d->input->clear();
@@ -433,6 +478,7 @@ bool AIChatPanel::copySelection() {
         return true;
     }
     if (d->view && (f == d->view || d->view->isAncestorOf(f))) {
+        if (!d->page->hasSelection()) return false;
         d->page->triggerAction(QWebEnginePage::Copy);
         return true;
     }
@@ -444,6 +490,7 @@ void AIChatPanel::submitPrompt(const QString &prompt, DocumentEditor *scope) {
     QMetaObject::invokeMethod(
         this,
         [this, prompt, scope]() {
+            if (m_session->isBusy() || m_session->isIndexing()) return;  // keep the user's draft; the send would be ignored
             d->pendingScope = scope;
             d->input->setPlainText(prompt);
             send();
@@ -492,7 +539,7 @@ void AIChatPanel::handleCopyText(const QString &text) {
 }
 
 void AIChatPanel::handleSetCodeBlockExpanded(const QString &key, bool expanded) {
-    static const QRegularExpression keyRe(QStringLiteral("^\\d+:\\d+$"));
+    static const QRegularExpression keyRe(QStringLiteral("\\A\\d+:\\d+\\z"));
     if (!keyRe.match(key).hasMatch()) return;
     d->codeBlockExpanded.insert(key, expanded);
 }

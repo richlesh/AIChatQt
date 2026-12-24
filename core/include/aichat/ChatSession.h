@@ -46,6 +46,8 @@ public:
 
     const QList<ChatEntry> &entries() const;
     bool isBusy() const;           ///< a request is running ("Thinking...")
+    /// "Thinking..." is shown: busy and no tool card is waiting for approval (Java pulsing = !ask).
+    bool isThinking() const;
     bool isIndexing() const;       ///< RAG index is being built
 
     /// Send a prompt (Java sendMessage). scope: the document this message is about (null =
@@ -61,7 +63,7 @@ public:
     QString copyText(int index) const;
 
     void setLlmClient(std::shared_ptr<LLMClient> client);  ///< null: recreate from preferences on next send
-    void refreshPreferences();                             ///< reload prefs, drop the client
+    void refreshPreferences();                             ///< drop the client, reset toolsUnsupported; prefs object is kept (Java)
     std::shared_ptr<Preferences> preferences() const;
 
     /// Working folder for tools: override, else the document's folder, else null.
@@ -76,6 +78,7 @@ public:
 signals:
     void entriesChanged(bool scrollToBottom);
     void busyChanged(bool busy);
+    void thinkingChanged(bool thinking);
     void indexingChanged(bool indexing);
     void statusChanged();
     void toolApprovalNeeded(int index);
