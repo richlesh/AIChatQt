@@ -145,6 +145,19 @@ private slots:
     }
 #endif
 
+#ifdef Q_OS_WIN
+    void runCommandWin() {
+        auto t = tools();
+        QCOMPARE(t->execute("run_command", json({{"command", "echo hi"}})), QString("hi\r\n\n[exit code 0]"));
+        QVERIFY(t->execute("run_command", json({{"command", "exit 7"}})).endsWith("[exit code 7]"));
+        QCOMPARE(t->execute("run_command", json({{"command", " "}})), QString("Error: command is empty"));
+        t->setCommandTimeoutMs(700);
+        const QString out = t->execute("run_command", json({{"command", "echo a & ping -n 30 127.0.0.1 > nul"}}));
+        QVERIFY2(out.startsWith("a"), qPrintable(out));
+        QVERIFY2(out.endsWith("[timed out after 0 seconds; process killed]"), qPrintable(out));
+    }
+#endif
+
     void webFetchHtml() {
         QFile f(QFINDTESTDATA("data/agent/page.html"));
         QVERIFY(f.open(QIODevice::ReadOnly));
