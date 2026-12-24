@@ -76,8 +76,12 @@ FallbackChatView::FallbackChatView(QWidget *parent) : QScrollArea(parent) {
     });
 }
 
-void FallbackChatView::render(const QList<ChatEntry> &entries, bool busy, const QFont &chatFont, const QFont &codeFont,
+void FallbackChatView::render(const QList<ChatEntry> &entries, bool thinking, const QFont &chatFont, const QFont &codeFont,
                               bool scrollToBottom) {
+    // Keep the reading position unless the caller forces a jump (Java syncChat follows only when near the bottom).
+    const int oldValue = verticalScrollBar()->value();
+    const bool wasNearBottom = oldValue >= verticalScrollBar()->maximum() - 40;
+    const bool hadContent = widget() != nullptr;
     // Replace the whole content. The old widget is deleted later: a button of it may be on the call stack.
     if (QWidget *old = takeWidget()) {
         old->hide();
@@ -138,7 +142,7 @@ void FallbackChatView::render(const QList<ChatEntry> &entries, bool busy, const 
             continue;
         }
 
-        QString display = e.markdown;
+        QString display = (e.isApproval && e.markdown.isEmpty()) ? strings::proposedChanges() : e.markdown;
         if (e.isApproval && !e.diff.isNull()) display += ChatHtmlRenderer::buildChangePreviewText(e.diff);
         const bool user = e.role == QLatin1String("user");
         auto *row = new QWidget;
@@ -174,7 +178,7 @@ void FallbackChatView::render(const QList<ChatEntry> &entries, bool busy, const 
     }
 
     m_thinkingLabel = nullptr;
-    if (busy) {
+    if (thinking) {
         auto *row = new QWidget;
         row->setObjectName(QStringLiteral("aichat.fallback.thinking"));
         auto *hl = new QHBoxLayout(row);
@@ -203,8 +207,10 @@ void FallbackChatView::render(const QList<ChatEntry> &entries, bool busy, const 
     col->addStretch(1);
     setWidget(content);
 
-    if (scrollToBottom) {
+    if (scrollToBottom || !hadContent || wasNearBottom) {
         QTimer::singleShot(0, this, [this]() { verticalScrollBar()->setValue(verticalScrollBar()->maximum()); });
+    } else {
+        QTimer::singleShot(0, this, [this, oldValue]() { verticalScrollBar()->setValue(oldValue); });
     }
 }
 

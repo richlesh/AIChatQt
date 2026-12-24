@@ -387,8 +387,12 @@ private:
         m_toggleAi->setChecked(true);
         connect(m_toggleAi, &QAction::toggled, m_dock, &QWidget::setVisible);
         help->addAction(aichat::ui::strings::appAiSettings(), this, [this]() {
-            aichat::ui::AIChatPreferencesDialog dlg(aichat::Preferences::load(), nullptr, this);
+            const auto shared = m_panel->session()->preferences();
+            aichat::ui::AIChatPreferencesDialog dlg(*shared, nullptr, this);
             if (dlg.exec() == QDialog::Accepted) {
+                // The dialog saved to the file; refreshPreferences() keeps the in-memory object (Java),
+                // so hand it the new values here.
+                *shared = aichat::Preferences::load();
                 m_panel->refreshPreferences();
                 m_panel->updateFont();
             }

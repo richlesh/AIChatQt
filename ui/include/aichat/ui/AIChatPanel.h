@@ -61,6 +61,7 @@ public:
     ~AIChatPanel() override;
 
     ChatSession *session() const { return m_session; }
+    /// False once the panel has switched to the plain-text view (AICHAT_NO_WEBENGINE or a runtime WebEngine failure).
     bool usesWebView() const { return m_usesWebView; }
     /// The chat page (null in the fallback view). For tests and hosts that need to script it.
     QWebEnginePage *webPage() const;
@@ -96,6 +97,8 @@ private:
     AIChatPanel(const Builder &b, QWidget *parent);
 
     void renderChat();
+    void switchToFallback();
+    void connectFallback();
     void onPageLoadFinished(bool ok);
     ChatStyle currentStyle() const;
     void send();

@@ -12,6 +12,9 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextBrowser>
+#include <QSignalSpy>
+#include <QThread>
+#include <atomic>
 
 using namespace aichat;
 using namespace aichat::ui;
@@ -22,6 +25,32 @@ public:
     QString text() const override { return m_text; }
     void setText(const QString &t) override { m_text = t; }
     QString m_text = QStringLiteral("hello document");
+};
+}  // namespace
+
+namespace {
+class SlowLLM : public LLMClient {
+public:
+    std::atomic_bool release{false};
+    QString chat(const QList<ChatMessage> &, const QString &) override {
+        while (!release) QThread::msleep(10);
+        return QStringLiteral("answer");
+    }
+};
+
+class ToolLLM : public LLMClient {
+public:
+    std::atomic<int> step{0};
+    QString chat(const QList<ChatMessage> &, const QString &) override { return QStringLiteral("plain"); }
+    bool supportsTools() const override { return true; }
+    AgentReply chatWithTools(const QString &, const QList<AgentMessage> &, const QList<ToolSpec> &) override {
+        if (step++ == 0) {
+            AgentReply r;
+            r.toolCalls = {{"c1", "write_file", R"({"path":"p.txt","content":"x"})"}};
+            return r;
+        }
+        return AgentReply{"finished", {}};
+    }
 };
 }  // namespace
 
@@ -96,6 +125,53 @@ private slots:
         QTest::mouseClick(clear, Qt::LeftButton);
         QCOMPARE(panel->session()->entries().size(), 0);
         QVERIFY(!shows(QStringLiteral("second prompt")));
+    }
+
+    void sendDisabledWhileBusy() {
+        MemoryDoc doc;
+        auto llm = std::make_shared<SlowLLM>();
+        std::unique_ptr<AIChatPanel> panel(
+            AIChatPanel::Builder().editor(&doc).preferences(std::make_shared<Preferences>()).llmClient(llm).build());
+        panel->show();
+        auto *send = panel->findChild<QPushButton *>(QStringLiteral("aichat.send"));
+        auto *input = panel->findChild<QPlainTextEdit *>(QStringLiteral("aichat.input"));
+        QVERIFY(send->isEnabled());
+        input->setPlainText(QStringLiteral("hi"));
+        QTest::mouseClick(send, Qt::LeftButton);
+        QVERIFY(panel->session()->isBusy());
+        QVERIFY(!send->isEnabled());
+        // a host submitPrompt during a request must not overwrite the draft
+        input->setPlainText(QStringLiteral("draft"));
+        panel->submitPrompt(QStringLiteral("host prompt"));
+        QTest::qWait(50);
+        QCOMPARE(input->toPlainText(), QStringLiteral("draft"));
+        llm->release = true;
+        QTRY_VERIFY_WITH_TIMEOUT(!panel->session()->isBusy(), 20000);
+        QVERIFY(send->isEnabled());
+    }
+
+    void thinkingRowHiddenWhileToolPending() {
+        QTemporaryDir work;
+        class PathDoc : public MemoryDoc {
+        public:
+            QString p;
+            QString filePath() const override { return p; }
+        } doc;
+        doc.p = work.filePath(QStringLiteral("d.txt"));
+        auto llm = std::make_shared<ToolLLM>();
+        std::unique_ptr<AIChatPanel> panel(
+            AIChatPanel::Builder().editor(&doc).preferences(std::make_shared<Preferences>()).llmClient(llm).build());
+        panel->show();
+        QSignalSpy approval(panel->session(), &ChatSession::toolApprovalNeeded);
+        QVERIFY(panel->session()->submit(QStringLiteral("write")));
+        QTRY_VERIFY(panel->findChild<QWidget *>(QStringLiteral("aichat.fallback.thinking")) != nullptr);
+        QTRY_COMPARE_WITH_TIMEOUT(approval.size(), 1, 20000);
+        QTRY_VERIFY(panel->findChild<QPushButton *>(QStringLiteral("aichat.tool.allow")) != nullptr);
+        QVERIFY(panel->session()->isBusy());
+        QTRY_VERIFY(panel->findChild<QWidget *>(QStringLiteral("aichat.fallback.thinking")) == nullptr);
+        QVERIFY(panel->findChild<QPushButton *>(QStringLiteral("aichat.cancel")) == nullptr);
+        panel->findChild<QPushButton *>(QStringLiteral("aichat.tool.allow"))->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!panel->session()->isBusy(), 20000);
     }
 
     void lightboxHelpers() {
