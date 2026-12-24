@@ -106,7 +106,7 @@ private slots:
         for (const char *p : {"C:foo", "C:", "D:foo.txt", "a.txt:stream", "a.txt:stream:$DATA", "sub\\a.txt:s",
                               "\\\\?\\C:\\Windows", "\\\\.\\C:\\Windows", "\\\\?\\GLOBALROOT\\Device"}) {
             auto r = sb.resolve(QString::fromLatin1(p));
-            QVERIFY2(!r.ok, p);
+            QVERIFY2(!r.ok, qPrintable(QString(p) + " -> " + r.path));
         }
         auto r = sb.resolve("a.txt:stream");
         QVERIFY(r.error.contains("is outside the working folder"));
