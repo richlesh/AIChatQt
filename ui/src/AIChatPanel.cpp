@@ -41,6 +41,7 @@
 #include "aichat/ui/QtGlyphProvider.h"
 #include <QWebEngineSettings>
 #include <QWebEngineView>
+#include "aichat/ui/WebEngineBundleGuard.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 
@@ -141,6 +142,7 @@ AIChatPanel::AIChatPanel(const Builder &b, QWidget *parent) : QWidget(parent), d
     initUiResources();
     installFontPredicate();
     QtGlyphProvider::install();
+    WebEngineBundleGuard::install();   // macOS: keep QtWebEngineProcess from leaving the bundle unsigned
     d->hostColors = b.m_colors;
     d->nag = b.m_nag;
 

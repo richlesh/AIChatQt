@@ -25,4 +25,9 @@ Java source (reports: four audits A-D, 2026-12-23). Remaining known differences 
 | 18 | Misc (links, save image, colors) | done | links limited to http, https, mailto |
 
 Not verified: real Developer ID signing and notarization (no secrets on this repo yet); Windows arm64 only under x64
-emulation; a running QtWebEngine creates an empty QtWebEngineCore.framework/Versions/Resources inside the app bundle.
+emulation.
+
+macOS bundle note: QtWebEngineProcess creates an empty QtWebEngineCore.framework/Versions/Resources at start-up
+(Chromium's default DIR_LOCALES lookup runs before Qt's path overrides), which breaks codesign verification.
+AIChatPanel removes it at start-up and on quit (aichat::ui::WebEngineBundleGuard), so the bundle is intact whenever
+the app is not running.
