@@ -1,6 +1,7 @@
 // (c) 2026 Glowing Cat Software
 #include "aichat/DocumentRetriever.h"
 
+#include "aichat/I18n.h"
 #include "aichat/Version.h"
 
 #include <QCryptographicHash>
@@ -15,17 +16,22 @@ namespace aichat {
 
 namespace {
 
-// English texts of AIChatMessages.properties (single place, for later i18n).
-const char *kOllamaHint =
-    "The embedding model could not be reached. For better AI context retrieval,\n"
-    "pull the embedding model by running:\n\n    ollama pull nomic-embed-text\n\n"
-    "Falling back to keyword-based retrieval.";
-const char *kOllamaHintTitle = "Ollama Embedding Model Not Available";
-const char *kFallbackHint =
-    "Embedding-based indexing failed for {0}. Falling back to keyword-based\n"
-    "retrieval, which may provide less accurate context to the AI.\n\n"
-    "Please check your API key and network connection.";
-const char *kFallbackHintTitle = "Embedding Indexing Failed";
+// Texts of AIChatMessages.properties (translated through aichat::tr; the literals are the lookup keys).
+QString ollamaHint() {
+    return tr(
+        "The embedding model could not be reached. For better AI context retrieval,\n"
+        "pull the embedding model by running:\n\n    ollama pull nomic-embed-text\n\n"
+        "Falling back to keyword-based retrieval.");
+}
+QString ollamaHintTitle() { return tr("Ollama Embedding Model Not Available"); }
+QString fallbackHint(const QString &vendor) {
+    return tr(
+        "Embedding-based indexing failed for %1. Falling back to keyword-based\n"
+        "retrieval, which may provide less accurate context to the AI.\n\n"
+        "Please check your API key and network connection.",
+        vendor);
+}
+QString fallbackHintTitle() { return tr("Embedding Indexing Failed"); }
 
 /// Java String.trim(): removes chars <= U+0020 only.
 QString jtrim(const QString &s) {
@@ -189,9 +195,9 @@ QStringList DocumentRetriever::retrieve(const QString &query) {
 
 DocumentRetriever::EmbeddingHint DocumentRetriever::embeddingHint(const QString &vendor, const QString &error) {
     const bool ollama = vendor == QLatin1String("Ollama");
-    QString hint = ollama ? QString::fromUtf8(kOllamaHint) : QString::fromUtf8(kFallbackHint).replace("{0}", vendor);
+    QString hint = ollama ? ollamaHint() : fallbackHint(vendor);
     if (!error.isNull() && !jIsBlank(error)) hint += "\n\n" + error;
-    return {QString::fromUtf8(ollama ? kOllamaHintTitle : kFallbackHintTitle), hint, ollama};
+    return {ollama ? ollamaHintTitle() : fallbackHintTitle(), hint, ollama};
 }
 
 // --- Index initialization ---

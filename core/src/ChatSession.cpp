@@ -9,6 +9,7 @@
 #include "aichat/DiffApplier.h"
 #include "aichat/DocumentRetriever.h"
 #include "aichat/GenericClient.h"
+#include "aichat/I18n.h"
 #include "aichat/LLMClientFactory.h"
 #include "aichat/VendorRegistry.h"
 
@@ -31,26 +32,26 @@ using detail::trimJava;
 
 namespace {
 
-// ---- User-visible English text (AIChatMessages.properties), in one place for later i18n ----
+// ---- User-visible text (AIChatMessages.properties), translated through aichat::tr ----
 namespace Msg {
 QString errorEntry(const QString &type, const QString &message) {
-    return QStringLiteral("Error (%1): %2").arg(type, message);
+    return tr("Error (%1): %2", type, message);
 }
 QString diffErrorRetry(const QString &message) {
-    return QStringLiteral("Failed to apply diff: %1. Try asking the AI to regenerate the changes.").arg(message);
+    return tr("Failed to apply diff: %1. Try asking the AI to regenerate the changes.", message);
 }
-QString updatedSource() { return QStringLiteral("Updated the source code."); }
-QString proposedChanges() { return QStringLiteral("Here are the proposed changes. Review and accept or reject."); }
-QString folder(const QString &dir) { return QStringLiteral("Folder: %1").arg(dir); }
-QString folderNone() { return QStringLiteral("Folder: none (save the document or click Set Directory)"); }
-QString statusDoc(const QString &n) { return QStringLiteral("Document: %1 bytes").arg(n); }
+QString updatedSource() { return tr("Updated the source code."); }
+QString proposedChanges() { return tr("Here are the proposed changes. Review and accept or reject."); }
+QString folder(const QString &dir) { return tr("Folder: %1", dir); }
+QString folderNone() { return tr("Folder: none (save the document or click Set Directory)"); }
+QString statusDoc(const QString &n) { return tr("Document: %1 bytes", n); }
 QString statusDocTruncated(const QString &n) {
-    return QStringLiteral("Document: %1 bytes (truncated to 20,000 for LLM)").arg(n);
+    return tr("Document: %1 bytes (truncated to 20,000 for LLM)", n);
 }
 QString statusSystem(const QString &sp, const QString &rag, const QString &doc) {
-    return QStringLiteral("System: %1 bytes    RAG: %2 bytes    %3").arg(sp, rag, doc);
+    return tr("System: %1 bytes    RAG: %2 bytes    %3", sp, rag, doc);
 }
-QString languageName() { return QStringLiteral("English"); }
+QString languageName() { return I18n::languageName(); }
 const char *const kDefaultSystemPrompt = "You are an AI writing assistant.";
 }  // namespace Msg
 

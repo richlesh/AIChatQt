@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=AIChatQt
+Comment=AI chat panel demo host (Qt)
+Exec=AIChatQt
+Icon=aichatqt
+Terminal=false
+Type=Application
+Categories=Office;Utility;
+StartupWMClass=AIChatQt

@@ -1,6 +1,8 @@
 // (c) 2026 Glowing Cat Software
 #include "aichat/AgentRunner.h"
 
+#include "aichat/I18n.h"
+
 namespace aichat {
 
 namespace {
@@ -11,13 +13,12 @@ AgentRunner::AgentRunner(std::shared_ptr<LLMClient> client, std::shared_ptr<Agen
                          QString systemPrompt)
     : m_client(std::move(client)), m_tools(std::move(tools)), m_systemPrompt(std::move(systemPrompt)) {}
 
-// English text in one place so i18n can be added later (AIChatMessages.properties).
+// Translated texts (AIChatMessages.properties).
 QString AgentRunner::toolsUnsupportedText() {
-    return QStringLiteral(
-        "This model doesn't support tools, so it is answering without web search, files or commands.");
+    return tr("This model doesn't support tools, so it is answering without web search, files or commands.");
 }
 QString AgentRunner::maxStepsText() {
-    return QStringLiteral("Stopped after %1 tool steps without a final answer.").arg(kMaxAgentSteps);
+    return tr("Stopped after %1 tool steps without a final answer.", kMaxAgentSteps);
 }
 QString AgentRunner::deniedResultText() { return QStringLiteral("The user denied this tool call."); }
 

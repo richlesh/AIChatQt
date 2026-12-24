@@ -1,0 +1,217 @@
+name: Build and Release Windows
+
+on:
+  # Fires when a release is published manually on GitHub.
+  release:
+    types: [published]
+  # Run by hand with a tag. Assets are uploaded to the release and kept as workflow artifacts.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. 0.9.0)"
+        required: true
+      publish:
+        description: "Create/upload the GitHub release (off = build and keep workflow artifacts only)"
+        type: boolean
+        default: true
+
+jobs:
+  build-windows:
+    # x64 only. Qt WebEngine has no native Windows arm64 kit (see PLATFORM_PROOF.md),
+    # so arm64 PCs run this installer under x64 emulation.
+    runs-on: windows-latest
+    permissions:
+      id-token: write
+      contents: write
+    env:
+      # Azure Artifact Signing runs only when all of its secrets exist. Without them
+      # the job still produces an unsigned installer.
+      HAVE_AZURE: ${{ secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_SUBSCRIPTION_ID != '' && secrets.AZURE_SIGNING_ENDPOINT != '' && secrets.AZURE_SIGNING_ACCOUNT_NAME != '' && secrets.AZURE_SIGNING_CERTIFICATE_PROFILE_NAME != '' && 'true' || '' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Resolve version/tag
+        id: version
+        shell: powershell
+        run: |
+          $raw = "${{ github.event.release.tag_name }}"
+          if (-not $raw) { $raw = "${{ github.event.inputs.tag }}" }
+          $ver = $raw -replace '^v', ''
+          echo "tag=$raw" >> $env:GITHUB_OUTPUT
+          echo "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Report signing configuration
+        shell: powershell
+        run: |
+          if ($env:HAVE_AZURE -ne 'true') {
+            Write-Host "::warning::AZURE_* secrets not set: the installer is NOT code signed."
+          }
+
+      - name: Install Qt6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          modules: 'qtwebengine qtwebchannel qtpositioning'
+          cache: true
+
+      - name: Update version in CMakeLists.txt
+        shell: powershell
+        run: |
+          (Get-Content CMakeLists.txt) -replace 'project\(AIChatQt VERSION [0-9.]+', "project(AIChatQt VERSION ${{ steps.version.outputs.version }}" | Set-Content CMakeLists.txt
+          Select-String -Path CMakeLists.txt -Pattern '^project\(AIChatQt'
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64
+
+      - name: Configure and build
+        shell: powershell
+        run: |
+          cmake -S . -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DAICHATQT_BUILD_TESTS=OFF -DAICHATQT_BUILD_PROOF=OFF `
+            -DAICHATQT_BUILD_CLI=OFF -DAICHATQT_INSTALL=OFF `
+            -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cmake --build build --target aichat-app
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Deploy Qt dependencies
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force stage | Out-Null
+          Copy-Item build/ui/AIChatQt.exe stage/
+          # windeployqt also deploys QtWebEngineProcess.exe, resources/*.pak, icudtl.dat
+          # and translations/qtwebengine_locales for WebEngine apps.
+          windeployqt --release --no-compiler-runtime stage/AIChatQt.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Bundle MSVC runtime
+        shell: powershell
+        run: |
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $redistDir = Get-ChildItem "$vsPath\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | Select-Object -Last 1
+          if (-not $redistDir) { Write-Error "MSVC redistributable not found"; exit 1 }
+          foreach ($n in 'vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll') {
+            $p = Join-Path $redistDir.FullName $n
+            if (Test-Path $p) { Copy-Item $p stage/ }
+          }
+
+      - name: Verify WebEngine files are deployed
+        shell: powershell
+        run: |
+          $missing = @()
+          if (-not (Test-Path stage/QtWebEngineProcess.exe)) { $missing += 'QtWebEngineProcess.exe' }
+          if (-not (Test-Path stage/Qt6WebEngineCore.dll)) { $missing += 'Qt6WebEngineCore.dll' }
+          if (-not (Get-ChildItem stage -Recurse -Filter '*.pak' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '\\resources\\' })) { $missing += 'resources/*.pak' }
+          if (-not (Get-ChildItem stage -Recurse -Filter 'icudtl.dat' -ErrorAction SilentlyContinue)) { $missing += 'icudtl.dat' }
+          if (-not (Test-Path stage/translations/qtwebengine_locales)) { $missing += 'translations/qtwebengine_locales' }
+          foreach ($d in 'Qt6WebChannel.dll','Qt6Network.dll','Qt6Positioning.dll') {
+            if (-not (Test-Path "stage/$d")) { $missing += $d }
+          }
+          if ($missing.Count -gt 0) {
+            Write-Error ("Deployed bundle is missing: " + ($missing -join ', '))
+            exit 1
+          }
+          Write-Host "WebEngine files present."
+
+      - name: Smoke test the deployed app
+        shell: powershell
+        env:
+          QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox --disable-gpu
+        run: |
+          $p = Start-Process -FilePath stage/AIChatQt.exe -ArgumentList '--selftest' -RedirectStandardOutput selftest.txt -PassThru -Wait
+          Get-Content selftest.txt
+          if ($p.ExitCode -ne 0) { Write-Error "selftest exit code $($p.ExitCode)"; exit 1 }
+
+      - name: Install NSIS
+        shell: powershell
+        run: |
+          choco install nsis -y
+          echo "C:\Program Files (x86)\NSIS" >> $env:GITHUB_PATH
+
+      - name: Create installer with NSIS
+        shell: powershell
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $stage = (Resolve-Path stage).Path
+          $out = Join-Path (Get-Location).Path "dist\AIChatQt-$version-x64-Setup.exe"
+          & "C:\Program Files (x86)\NSIS\makensis.exe" "/DVERSION=$version" "/DARCH=x64" "/DSTAGE_DIR=$stage" "/DOUT_FILE=$out" packaging/windows/installer.nsi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Azure login
+        if: env.HAVE_AZURE == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign installer with Azure Artifact Signing
+        if: env.HAVE_AZURE == 'true'
+        uses: azure/artifact-signing-action@v1
+        with:
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_CERTIFICATE_PROFILE_NAME }}
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIChatQt-windows-x64
+          path: dist/*.exe
+
+      - name: Create release if it does not exist
+        if: github.event_name == 'release' || inputs.publish
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:TAG --title "AIChatQt $env:TAG" --generate-notes --target $env:GITHUB_SHA
+            if ($LASTEXITCODE -ne 0) {
+              gh release view $env:TAG *> $null
+              if ($LASTEXITCODE -ne 0) { exit 1 }
+            }
+          }
+          exit 0
+
+      - name: Upload installer to release
+        if: github.event_name == 'release' || inputs.publish
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release upload $env:TAG (Get-ChildItem dist\*.exe | Select-Object -ExpandProperty FullName) --clobber
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Note Windows arm64 in the release notes
+        if: github.event_name == 'release' || inputs.publish
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          # No native Windows arm64 build exists (Qt WebEngine has no arm64 Windows kit).
+          # Append the note once; later runs leave the release body alone.
+          $marker = '<!-- aichatqt-win-arm64-note -->'
+          $body = gh release view $env:TAG --json body --jq .body
+          if ($body -notmatch [regex]::Escape($marker)) {
+            $note = "$body`n`n$marker`n**Windows on Arm:** there is no native arm64 build because Qt WebEngine does not support Windows arm64. Run the x64 installer (AIChatQt-<version>-x64-Setup.exe); Windows 11 on Arm runs it under emulation.`n"
+            $note | Out-File -Encoding utf8 notes.md
+            gh release edit $env:TAG --notes-file notes.md
+          }
+          exit 0

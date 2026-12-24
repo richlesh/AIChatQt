@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build g++ qt6-base-dev
+          sudo apt-get install -y cmake ninja-build g++ qt6-base-dev qt6-tools-dev qt6-l10n-tools
       - run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAICHATQT_BUILD_PROOF=OFF -DAICHATQT_BUILD_UI=OFF
           cmake --build build
@@ -62,7 +62,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build g++ xvfb \
-            qt6-base-dev qt6-webengine-dev qt6-webengine-dev-tools qt6-webchannel-dev \
+            qt6-base-dev qt6-tools-dev qt6-l10n-tools qt6-webengine-dev qt6-webengine-dev-tools qt6-webchannel-dev \
             libgl1-mesa-dev libnss3 libxkbcommon-x11-0 libxcb-cursor0
       - name: Install Qt (macOS)
         if: runner.os == 'macOS'

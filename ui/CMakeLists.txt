@@ -23,9 +23,27 @@ if(AICHATQT_BUILD_APP)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/resources/app.qrc)
     set(AICHAT_APP_QRC resources/app.qrc)
   endif()
-  add_executable(aichat-app ${AICHAT_APP_SOURCES} ${AICHAT_APP_QRC})
+  set(AICHAT_PKG_DIR ${PROJECT_SOURCE_DIR}/packaging)
+  set(AICHAT_APP_ICONS "")
+  if(WIN32)
+    list(APPEND AICHAT_APP_ICONS ${AICHAT_PKG_DIR}/windows/AIChatQt.rc)
+  elseif(APPLE)
+    set(AICHAT_ICNS ${AICHAT_PKG_DIR}/icons/AIChatQt.icns)
+    set_source_files_properties(${AICHAT_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    list(APPEND AICHAT_APP_ICONS ${AICHAT_ICNS})
+  endif()
+  add_executable(aichat-app ${AICHAT_APP_SOURCES} ${AICHAT_APP_QRC} ${AICHAT_APP_ICONS})
   target_link_libraries(aichat-app PRIVATE aichat-ui)
-  set_target_properties(aichat-app PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
+  set_target_properties(aichat-app PROPERTIES
+    OUTPUT_NAME AIChatQt
+    MACOSX_BUNDLE ON
+    WIN32_EXECUTABLE ON
+    MACOSX_BUNDLE_INFO_PLIST ${AICHAT_PKG_DIR}/macos/Info.plist.in
+    MACOSX_BUNDLE_BUNDLE_NAME AIChatQt
+    MACOSX_BUNDLE_GUI_IDENTIFIER com.glowingcat.aichatqt
+    MACOSX_BUNDLE_ICON_FILE AIChatQt.icns
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION})
 endif()
 
 if(AICHATQT_INSTALL)
@@ -46,6 +64,6 @@ if(AICHATQT_BUILD_TESTS)
     endif()
     target_link_libraries(${name} PRIVATE aichat-ui Qt6::Test)
     add_test(NAME ${name} COMMAND ${name})
-    set_tests_properties(${name} PROPERTIES TIMEOUT 120)
+    set_tests_properties(${name} PROPERTIES TIMEOUT 120 ENVIRONMENT "AICHAT_LANG=en")   # tests assert English texts
   endforeach()
 endif()

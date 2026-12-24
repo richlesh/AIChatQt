@@ -19,7 +19,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build qt6-base-dev qt6-webengine-dev qt6-webengine-dev-tools \
+          sudo apt-get install -y cmake ninja-build qt6-base-dev qt6-tools-dev qt6-l10n-tools qt6-webengine-dev qt6-webengine-dev-tools \
             qt6-webchannel-dev libqt6webenginewidgets6 libgl1-mesa-dev xvfb
       - name: Install Qt (macOS)
         if: runner.os == 'macOS'
