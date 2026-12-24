@@ -112,8 +112,15 @@ jobs:
 
       - name: Smoke test the deployed bundle
         run: |
+          # Run a COPY: launching QtWebEngine creates an empty
+          # QtWebEngineCore.framework/Versions/Resources directory inside the bundle it runs
+          # from, which invalidates the signature of the bundle we are about to package.
+          SMOKE="$RUNNER_TEMP/smoke"
+          rm -rf "$SMOKE" && mkdir -p "$SMOKE"
+          cp -R build/ui/AIChatQt.app "$SMOKE/"
           QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox QT_QPA_PLATFORM=cocoa \
-            build/ui/AIChatQt.app/Contents/MacOS/AIChatQt --selftest
+            "$SMOKE/AIChatQt.app/Contents/MacOS/AIChatQt" --selftest
+          codesign --verify --deep --strict build/ui/AIChatQt.app
 
       - name: Create DMG
         env:
@@ -154,6 +161,15 @@ jobs:
           if [ -n "$IDENTITY" ]; then
             codesign --force --sign "$IDENTITY" --timestamp "dist/AIChatQt-${VERSION}-arm64.dmg"
           fi
+
+      - name: Verify the app inside the DMG
+        run: |
+          # What users get is the DMG copy, so check the signature there, not only in build/.
+          MNT="$RUNNER_TEMP/dmgcheck"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT" dist/AIChatQt-*-arm64.dmg
+          codesign --verify --deep --strict --verbose=2 "$MNT/AIChatQt.app"
+          QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox "$MNT/AIChatQt.app/Contents/MacOS/AIChatQt" --selftest
+          hdiutil detach "$MNT"
 
       - name: Notarize and staple DMG
         if: env.HAVE_APPLE_CERT == 'true' && env.HAVE_APPLE_NOTARY == 'true'
