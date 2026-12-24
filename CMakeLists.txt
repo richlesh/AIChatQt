@@ -6,15 +6,29 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-option(AICHATQT_BUILD_PROOF "Build the Stage 0 WebEngine proof (needs QtWebEngine)" ON)
-option(AICHATQT_BUILD_TESTS "Build the core tests" ON)
-option(AICHATQT_BUILD_UI "Build aichat-ui and aichat-app (needs QtWebEngine)" ON)
+# When embedded in a host (add_subdirectory / git submodule) only the libraries are built by default.
+if(PROJECT_IS_TOP_LEVEL)
+  set(_aichat_dev ON)
+else()
+  set(_aichat_dev OFF)
+endif()
 
-enable_testing()
+option(AICHATQT_BUILD_PROOF "Build the Stage 0 WebEngine proof (needs QtWebEngine)" ${_aichat_dev})
+option(AICHATQT_BUILD_TESTS "Build the tests" ${_aichat_dev})
+option(AICHATQT_BUILD_UI "Build aichat-ui (needs QtWebEngine)" ON)
+option(AICHATQT_BUILD_APP "Build the aichat-app test host" ${_aichat_dev})
+option(AICHATQT_BUILD_CLI "Build aichat-cli" ${_aichat_dev})
+option(AICHATQT_INSTALL "Generate install rules and the AIChatQt CMake package" ${_aichat_dev})
+
+if(PROJECT_IS_TOP_LEVEL)
+  enable_testing()
+endif()
 add_subdirectory(core)
 
-add_executable(aichat-cli cli/main.cpp)
-target_link_libraries(aichat-cli PRIVATE aichat-core)
+if(AICHATQT_BUILD_CLI)
+  add_executable(aichat-cli cli/main.cpp)
+  target_link_libraries(aichat-cli PRIVATE aichat-core)
+endif()
 
 if(AICHATQT_BUILD_UI AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/ui/CMakeLists.txt)
   add_subdirectory(ui)
@@ -33,4 +47,17 @@ if(AICHATQT_BUILD_PROOF)
   set_target_properties(webengine-proof PROPERTIES MACOSX_BUNDLE FALSE WIN32_EXECUTABLE FALSE)
   add_test(NAME webengine-proof COMMAND webengine-proof --selftest)
   set_tests_properties(webengine-proof PROPERTIES TIMEOUT 90)
+endif()
+
+if(AICHATQT_INSTALL)
+  include(GNUInstallDirs)
+  include(CMakePackageConfigHelpers)
+  set(_cfgdir ${CMAKE_INSTALL_LIBDIR}/cmake/AIChatQt)
+  install(EXPORT AIChatQtTargets NAMESPACE AIChatQt:: DESTINATION ${_cfgdir})
+  configure_package_config_file(cmake/AIChatQtConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/AIChatQtConfig.cmake INSTALL_DESTINATION ${_cfgdir})
+  write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/AIChatQtConfigVersion.cmake
+    VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion)
+  install(FILES ${CMAKE_CURRENT_BINARY_DIR}/AIChatQtConfig.cmake
+                ${CMAKE_CURRENT_BINARY_DIR}/AIChatQtConfigVersion.cmake DESTINATION ${_cfgdir})
 endif()

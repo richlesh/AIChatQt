@@ -1,0 +1,7 @@
+@PACKAGE_INIT@
+include(CMakeFindDependencyMacro)
+find_dependency(Qt6 COMPONENTS Core Network Widgets WebEngineWidgets WebChannel)
+if(@AICHATQT_USE_SYSTEM_YAML_CPP@)
+  find_dependency(yaml-cpp)
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/AIChatQtTargets.cmake")
