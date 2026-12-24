@@ -1,0 +1,51 @@
+name: embed-test
+on:
+  push:
+  pull_request:
+
+jobs:
+  embed:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    env:
+      QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build qt6-base-dev qt6-webengine-dev qt6-webengine-dev-tools \
+            qt6-webchannel-dev libqt6webenginewidgets6 libgl1-mesa-dev xvfb
+      - name: Install Qt (macOS)
+        if: runner.os == 'macOS'
+        run: brew install qt
+      - name: Prefix
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then echo "QT_PREFIX=$(brew --prefix qt)" >> "$GITHUB_ENV"; else echo "QT_PREFIX=/usr" >> "$GITHUB_ENV"; fi
+      - name: Build example via add_subdirectory
+        run: |
+          cmake -S examples/minimal-host -B build-sub -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_PREFIX"
+          cmake --build build-sub -j4
+      - name: Selftest (add_subdirectory)
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a build-sub/minimal-host --selftest; else build-sub/minimal-host --selftest; fi
+      - name: Install library
+        run: |
+          cmake -S . -B build-lib -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_PREFIX" \
+            -DAICHATQT_BUILD_TESTS=OFF -DAICHATQT_BUILD_PROOF=OFF -DAICHATQT_BUILD_APP=OFF -DAICHATQT_BUILD_CLI=OFF \
+            -DAICHATQT_INSTALL=ON -DCMAKE_INSTALL_PREFIX="$PWD/prefix"
+          cmake --build build-lib -j4
+          cmake --install build-lib
+      - name: Build example via find_package
+        run: |
+          cmake -S examples/minimal-host -B build-inst -DCMAKE_BUILD_TYPE=Release -DUSE_INSTALLED_AICHAT=ON \
+            -DCMAKE_PREFIX_PATH="$QT_PREFIX;$PWD/prefix"
+          cmake --build build-inst -j4
+      - name: Selftest (installed package)
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a build-inst/minimal-host --selftest; else build-inst/minimal-host --selftest; fi
