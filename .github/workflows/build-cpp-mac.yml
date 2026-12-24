@@ -155,6 +155,15 @@ jobs:
             codesign --force --sign "$IDENTITY" --timestamp "dist/AIChatQt-${VERSION}-arm64.dmg"
           fi
 
+      - name: Verify the app inside the DMG
+        run: |
+          # What users get is the DMG copy, so check the signature there, not only in build/.
+          MNT="$RUNNER_TEMP/dmgcheck"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT" dist/AIChatQt-*-arm64.dmg
+          codesign --verify --deep --strict --verbose=2 "$MNT/AIChatQt.app"
+          QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox "$MNT/AIChatQt.app/Contents/MacOS/AIChatQt" --selftest
+          hdiutil detach "$MNT"
+
       - name: Notarize and staple DMG
         if: env.HAVE_APPLE_CERT == 'true' && env.HAVE_APPLE_NOTARY == 'true'
         env:

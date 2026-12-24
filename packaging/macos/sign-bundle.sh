@@ -30,6 +30,22 @@ if [ ! -d "$HELPER" ]; then
   exit 1
 fi
 
+# 0. macdeployqt can leave stray entries next to the real version in a framework's Versions/
+#    directory (seen: an empty QtWebEngineCore.framework/Versions/Resources). codesign then
+#    reports "embedded framework contains modified or invalid version". Keep only real
+#    version directories and the Current symlink.
+for fw in "$FW"/*.framework; do
+  [ -d "$fw/Versions" ] || continue
+  for entry in "$fw/Versions"/*; do
+    name="$(basename "$entry")"
+    [ "$name" = Current ] && continue
+    if [ -d "$entry" ] && [ ! -L "$entry" ] && [ -z "$(ls -A "$entry")" ]; then
+      echo "Removing stray empty $entry"
+      rmdir "$entry"
+    fi
+  done
+done
+
 # 1. Loose dylibs and plugins (innermost first).
 while IFS= read -r -d '' f; do sign "" "$f"; done < <(find "$FW" "$PLUGINS" -type f \( -name '*.dylib' -o -name '*.so' \) -print0)
 
