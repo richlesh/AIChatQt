@@ -114,7 +114,10 @@ PathSandbox::Result PathSandbox::resolve(const QString &path) const {
     const QString native = QDir::fromNativeSeparators(path);
 #ifdef Q_OS_WIN
     // Refuse the Win32 device/extended-length namespaces ("\\\\?\\...", "\\\\.\\...").
-    if (native.startsWith(QStringLiteral("//?/")) || native.startsWith(QStringLiteral("//./"))) {
+    // (QDir::fromNativeSeparators strips a leading "\\\\?\\", so test the raw text.)
+    QString raw = path;
+    raw.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    if (raw.startsWith(QStringLiteral("//?/")) || raw.startsWith(QStringLiteral("//./"))) {
         r.error = path + " is outside the working folder " + m_root;
         return r;
     }
