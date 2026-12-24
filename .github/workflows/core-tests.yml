@@ -110,6 +110,7 @@ jobs:
           foreach ($t in 'test_configpaths','test_pathsandbox') {
             $exe = Get-ChildItem -Path build -Recurse -Filter "$t.exe" | Select-Object -First 1
             Write-Host "=== $t ($($exe.FullName))"
-            & $exe.FullName -v1 2>&1 | Select-Object -First 80
+            & $exe.FullName -v1 -o "$t.log,txt"
+            Get-Content "$t.log" | Select-Object -First 80
             Write-Host "exit code: $LASTEXITCODE"
           }
