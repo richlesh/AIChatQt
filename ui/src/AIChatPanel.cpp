@@ -37,6 +37,7 @@
 #include <QWebEnginePage>
 #include <QWebEngineScript>
 #include <QWebEngineScriptCollection>
+#include "aichat/ui/QtGlyphProvider.h"
 #include <QWebEngineSettings>
 #include <QWebEngineView>
 #include <QJsonArray>
@@ -135,6 +136,7 @@ AIChatPanel *AIChatPanel::Builder::build(QWidget *parent) const {
 AIChatPanel::AIChatPanel(const Builder &b, QWidget *parent) : QWidget(parent), d(new Impl) {
     initUiResources();
     installFontPredicate();
+    QtGlyphProvider::install();
     d->hostColors = b.m_colors;
     d->nag = b.m_nag;
 
