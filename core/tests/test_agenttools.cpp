@@ -79,6 +79,21 @@ private slots:
         QCOMPARE(t->execute("write_file", "{\"content\":\"x\"}"), QString("Error: path is empty"));
     }
 
+    void lenientArguments() {
+        auto t = tools();
+        QVERIFY(t->execute("write_file", "{'path': 'a.txt', content: \"hi\", /* c */ }").contains("a.txt (2 bytes)"));
+        QCOMPARE(t->execute("read_file", "{'path':'a.txt',} // done"), QString("hi"));
+        QCOMPARE(t->execute("read_file", "{path:'a.txt'}"), QString("hi"));
+        QCOMPARE(t->execute("write_file", "'just a string'"), QString("Error: path is empty"));   // non-object: empty args
+        QVERIFY(t->execute("read_file", "{'path': 'a.txt'} trailing").startsWith("Error: tool arguments are not valid JSON: "));
+    }
+
+    void nbspIsNotBlank() {
+        auto t = tools();
+        const QString out = t->execute("write_file", json({{"path", QString::fromUtf8("\xC2\xA0")}, {"content", "x"}}));
+        QVERIFY(!out.startsWith("Error: path is empty"));
+    }
+
     void writeReadList() {
         auto t = tools();
         QCOMPARE(t->execute("write_file", json({{"path", "d/f.txt"}, {"content", "h\xC3\xA9llo"}})),
@@ -145,6 +160,19 @@ private slots:
     }
 #endif
 
+#ifdef Q_OS_WIN
+    void runCommandWin() {
+        auto t = tools();
+        QCOMPARE(t->execute("run_command", json({{"command", "echo hi"}})), QString("hi\r\n\n[exit code 0]"));
+        QVERIFY(t->execute("run_command", json({{"command", "exit 7"}})).endsWith("[exit code 7]"));
+        QCOMPARE(t->execute("run_command", json({{"command", " "}})), QString("Error: command is empty"));
+        t->setCommandTimeoutMs(700);
+        const QString out = t->execute("run_command", json({{"command", "echo a & ping -n 30 127.0.0.1 > nul"}}));
+        QVERIFY2(out.startsWith("a"), qPrintable(out));
+        QVERIFY2(out.endsWith("[timed out after 0 seconds; process killed]"), qPrintable(out));
+    }
+#endif
+
     void webFetchHtml() {
         QFile f(QFINDTESTDATA("data/agent/page.html"));
         QVERIFY(f.open(QIODevice::ReadOnly));
@@ -156,6 +184,8 @@ private slots:
         QCOMPARE(out, QString("Hello & welcome\n\nFirst para\nline two AB\n\n- one\n\n- two"));
         QCOMPARE(http->last.url.toString(), QString("https://example.com/x"));
         QCOMPARE(http->last.timeoutMs, 30000);
+        QVERIFY(http->last.followRedirects);
+        QCOMPARE(http->last.maxBodyBytes, qint64(3 * 1024 * 1024));
     }
 
     void webFetchErrorsAndLimit() {

@@ -36,7 +36,13 @@ public:
     /// Java applyTrustStore(): if a TrustStore is configured and the file exists, replace the
     /// default CA set of QSslConfiguration::defaultConfiguration() with the store's certificates.
     /// Errors are ignored (returns false). Call early at startup.
+    ///
+    /// A configured store that exists but cannot be loaded (wrong password, corrupt, unsupported type)
+    /// or holds no certificates fails closed like Java: an empty CA set is installed so HTTPS requests
+    /// fail, and lastTrustStoreError() holds the reason. A missing file is ignored.
     static bool applyTrustStore();
+    /// Reason of the last failed applyTrustStore() (empty after a success or a missing/unset store).
+    static QString lastTrustStoreError();
 
     void load();
     bool isValid() const;

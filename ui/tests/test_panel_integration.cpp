@@ -13,7 +13,9 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QTextBrowser>
 #include <QWebEnginePage>
+#include <QWebEngineView>
 #include <functional>
 
 using namespace aichat;
@@ -80,6 +82,41 @@ private slots:
         m_app = std::make_unique<QApplication>(argc, argv);
     }
     void cleanupTestCase() { m_app.reset(); }
+
+    void fallsBackWhenRenderProcessTerminates() {
+        MemoryDoc doc;
+        auto prefs = std::make_shared<Preferences>();
+        std::unique_ptr<AIChatPanel> panel(AIChatPanel::Builder().editor(&doc).preferences(prefs).build());
+        QVERIFY(panel);
+        if (!panel->usesWebView()) QSKIP("QtWebEngine is not available");
+        panel->resize(500, 700);
+        panel->show();
+        QWebEnginePage *page = panel->webPage();
+        QVERIFY(page);
+        QSignalSpy loaded(panel.get(), &AIChatPanel::chatPageLoaded);
+        emit page->renderProcessTerminated(QWebEnginePage::CrashedTerminationStatus, 11);
+        QVERIFY(!panel->usesWebView());
+        QVERIFY(panel->webPage() == nullptr);
+        QVERIFY(panel->findChild<QWidget *>(QStringLiteral("aichat.fallback")) != nullptr);
+        QTest::qWait(100);
+        QVERIFY(panel->findChild<QWidget *>(QStringLiteral("aichat.web")) == nullptr);
+        // still usable: a prompt shows up in the plain view
+        QVERIFY(panel->session()->submit(QStringLiteral("hello after crash")));
+        QTRY_VERIFY(!panel->findChildren<QTextBrowser *>(QStringLiteral("aichat.fallback.text")).isEmpty());
+    }
+
+    void fallsBackWhenFirstLoadFails() {
+        MemoryDoc doc;
+        std::unique_ptr<AIChatPanel> panel(
+            AIChatPanel::Builder().editor(&doc).preferences(std::make_shared<Preferences>()).build());
+        if (!panel->usesWebView()) QSKIP("QtWebEngine is not available");
+        panel->show();
+        auto *view = panel->findChild<QWebEngineView *>(QStringLiteral("aichat.web"));
+        QVERIFY(view);
+        QVERIFY(!panel->isChatPageLoaded());
+        emit view->loadFinished(false);
+        QVERIFY(!panel->usesWebView());
+    }
 
     void renderAndAcceptThroughPage() {
         MemoryDoc doc;

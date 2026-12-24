@@ -14,6 +14,7 @@ inline QString clear() { return tr("Clear"); }
 inline QString accept() { return tr("Accept"); }
 inline QString reject() { return tr("Reject"); }
 inline QString thinking() { return tr("Thinking..."); }
+inline QString proposedChanges() { return tr("Here are the proposed changes. Review and accept or reject."); }
 inline QString cancel() { return tr("Cancel"); }
 inline QString indexingTitle() { return tr("Indexing"); }
 inline QString indexingMsg(const QString &vendor) {

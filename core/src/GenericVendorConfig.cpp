@@ -12,6 +12,7 @@
 #include <QRegularExpression>
 #include <QSslConfiguration>
 #include <QUuid>
+#include <mutex>
 #include <optional>
 #include <yaml-cpp/yaml.h>
 
@@ -405,6 +406,7 @@ struct GenericVendorConfig::Impl {
         HttpRequest req;
         req.url = parseUrl(*tokenUri);
         req.timeoutMs = 15000;
+        req.connectTimeoutMs = 10000;   // Java: token exchange connectTimeout 10 s
         for (const auto &h : auth.headers()) {
             QString v = h.second;
             v.replace(QStringLiteral("${AUTH_TOKEN}"), raw);
@@ -504,6 +506,7 @@ GenericVendorConfig::TrustStoreSettings GenericVendorConfig::trustStoreSettings(
         s.path = *path;
         if (s.path.startsWith('~')) s.path = ConfigPaths::homeDir() + s.path.mid(1);
         s.password = get("Password").value_or(QString());
+        if (isBlank(s.password)) s.password.clear();   // Java: isBlank() password means none
         s.type = get("Type").value_or(QStringLiteral("JKS"));
     } catch (...) {
         return {};
@@ -511,13 +514,37 @@ GenericVendorConfig::TrustStoreSettings GenericVendorConfig::trustStoreSettings(
     return s;
 }
 
+namespace {
+std::mutex &trustErrMutex() { static std::mutex m; return m; }
+QString &trustErr() { static QString e; return e; }
+void setTrustError(const QString &e) { std::lock_guard<std::mutex> l(trustErrMutex()); trustErr() = e; }
+
+/// Java: an unusable javax.net.ssl.trustStore makes every HTTPS handshake fail. Install an empty CA set.
+void installEmptyTrust() {
+    QSslConfiguration cfg = QSslConfiguration::defaultConfiguration();
+    cfg.setCaCertificates({});
+    QSslConfiguration::setDefaultConfiguration(cfg);
+}
+}  // namespace
+
+QString GenericVendorConfig::lastTrustStoreError() {
+    std::lock_guard<std::mutex> l(trustErrMutex());
+    return trustErr();
+}
+
 bool GenericVendorConfig::applyTrustStore() {
+    setTrustError(QString());
     try {
         const TrustStoreSettings s = trustStoreSettings();
         if (!s.isSet()) return false;
-        if (!QFileInfo::exists(s.path)) return false;
+        if (!QFileInfo::exists(s.path)) return false;   // Java ignores a missing file
         const TrustStore::Result r = TrustStore::load(s.path, s.password, s.type);
-        if (!r.ok()) return false;
+        if (!r.ok() || r.certificates.isEmpty()) {
+            // Fail closed like Java: every HTTPS request now fails instead of using the system roots.
+            setTrustError(!r.ok() ? r.error : QStringLiteral("Trust store %1 contains no certificates").arg(s.path));
+            installEmptyTrust();
+            return false;
+        }
         return TrustStore::installAsDefault(r.certificates);
     } catch (...) {
         return false;
@@ -619,6 +646,7 @@ QStringList GenericVendorConfig::fetchModels(const QString &authToken) {
         HttpRequest req;
         req.url = parseUrl(uri);
         req.timeoutMs = 15000;
+        req.connectTimeoutMs = 10000;   // Java: models connectTimeout 10 s
         for (const auto &h : headers) req.headers.append(hdr(h.first, h.second));
         if (method.compare("POST", Qt::CaseInsensitive) == 0) {
             req.method = "POST";
