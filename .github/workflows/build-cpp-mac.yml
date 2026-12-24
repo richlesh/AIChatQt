@@ -112,8 +112,15 @@ jobs:
 
       - name: Smoke test the deployed bundle
         run: |
+          # Run a COPY: launching QtWebEngine creates an empty
+          # QtWebEngineCore.framework/Versions/Resources directory inside the bundle it runs
+          # from, which invalidates the signature of the bundle we are about to package.
+          SMOKE="$RUNNER_TEMP/smoke"
+          rm -rf "$SMOKE" && mkdir -p "$SMOKE"
+          cp -R build/ui/AIChatQt.app "$SMOKE/"
           QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox QT_QPA_PLATFORM=cocoa \
-            build/ui/AIChatQt.app/Contents/MacOS/AIChatQt --selftest
+            "$SMOKE/AIChatQt.app/Contents/MacOS/AIChatQt" --selftest
+          codesign --verify --deep --strict build/ui/AIChatQt.app
 
       - name: Create DMG
         env:
