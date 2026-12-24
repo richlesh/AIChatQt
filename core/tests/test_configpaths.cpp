@@ -178,7 +178,8 @@ private slots:
         const DaclInfo di = readDacl(ConfigPaths::configDir());
         QVERIFY(di.ok);
         QVERIFY2(di.protectedDacl, qPrintable(di.sddl));
-        QVERIFY2(di.aceCount == 1 && di.onlyCurrentUser && di.userHasFullAccess, qPrintable(di.sddl));
+        // a folder has the folder ACE plus an inherit-only ACE for children
+        QVERIFY2(di.aceCount >= 1 && di.aceCount <= 2 && di.onlyCurrentUser && di.userHasFullAccess, qPrintable(di.sddl));
         const QString sub = ConfigPaths::dir("aclsub");
         QVERIFY(readDacl(sub).protectedDacl);
         QVERIFY(ConfigPaths::writeString(sub + "/f.txt", "x"));
